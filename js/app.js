@@ -1,4 +1,5 @@
 import { $, here, view, paintTabs, sheetState, dropSheet, closeSheet, toast, btn } from './ui.js';
+import { watchFit, refit } from './screenfit.js';
 import * as store from './store.js';
 import * as db from './db.js';
 import { esc } from './ui.js';
@@ -33,7 +34,7 @@ export async function render(returning) {
   if (!s) return go('/', true);
   cur = { ...s, path: p }; const el = view(), dock = $('#dock'); el.innerHTML = s.html; const f = $('.foot', el), tab = $('[data-tab]', el);
   dock.replaceChildren(...(f ? [f] : [])); paintTabs(tab && !f ? tab.dataset.tab : ''); s.after?.(el);
-  el.scrollTop = s.top ? 0 : from === p || returning || s.keep ? scrolls.get(p) || 0 : 0;
+  el.scrollTop = s.top ? 0 : from === p || returning || s.keep ? scrolls.get(p) || 0 : 0; setTimeout(refit, 60);
   if (from !== undefined && from !== p) { const h = $('h1', el); if (h) { h.tabIndex = -1; h.style.outline = 'none'; h.focus({ preventScroll: true }); document.title = h.textContent + (h.textContent === 'Crate' ? '' : ' · Crate'); } }
 }
 export function go(to, replace) {
@@ -57,8 +58,7 @@ document.addEventListener('click', async e => {
   if (fn && !b.dataset.busy) { b.dataset.busy = 1; try { await fn(b, e); } catch (x) { fail(x); } finally { delete b.dataset.busy; } }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheetState.acts) closeSheet(); });
-/* iPhone can leave the whole app pushed up after the keyboard closes */
-addEventListener('focusout', () => setTimeout(() => { if (!/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName) && (scrollY || scrollX)) scrollTo(0, 0); }, 60));
+watchFit();
 export function fail(x) {
   console.error(x);
   toast(x?.name === 'QuotaExceededError' ? 'This phone is out of space for Crate. Nothing was lost. Free some space or pack away a shelf.' : x?.message || 'That did not work.');
