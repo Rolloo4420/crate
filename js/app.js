@@ -45,7 +45,11 @@ export function go(to, replace) {
   const d = history.state?.d || 0; if (to === here() && !replace) { view().scrollTo({ top: 0, behavior: 'smooth' }); return; }
   history[replace ? 'replaceState' : 'pushState']({ d: replace ? d : d + 1, p: to }, '', location.pathname + location.search); return render();
 }
-export function back(fallback = '/') { if ((history.state?.d || 0) > 0) history.back(); else go(fallback, true); }
+let backAt = 0; // a quick double tap on Back counts once: the phone goes back a moment later, so a second one would skip a page or leave the app
+export function back(fallback = '/') {
+  const now = Date.now(); if (now - backAt < 350) return; backAt = now;
+  if ((history.state?.d || 0) > 0) history.back(); else go(fallback, true);
+}
 
 addEventListener('popstate', () => {
   if (sheetState.popping) { const r = sheetState.popping; sheetState.popping = null; r(); return; }

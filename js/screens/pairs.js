@@ -10,16 +10,17 @@ const nameOf = (r, t) => t ? t.title || `${t.pos} on ${r.title}` : r.title || 'U
 export const pill = (r, t) => { const n = matchesOf(r.id, t.id).length; return n ? `<button type="button" class="pill num" data-a="mix" data-v="${esc(t.id)}" aria-label="Mixes well with ${n}. See the list">${ic('pair', 17)}${n}</button>` : ''; };
 const facts = t => t && (t.bpm || t.key) ? `<span class="num" style="text-align:right">${t.bpm || ''}${t.key ? `<span class="mut sm" style="display:block">${esc(t.key)}</span>` : ''}</span>` : '';
 
-export function pairSheet(rid, tid = null) {
+/* redraw is for the player, where drawing the whole page again would stop the video. */
+export function pairSheet(rid, tid = null, redraw = null) {
   const r = S.records.get(rid), t = r?.tracks.find(x => x.id === tid) || null; if (!r) return;
   if (!matchesOf(rid, t?.id).length) return go(`/pair/${rid}/${t?.id || '-'}`);
   let edited = false; const last = view().scrollTop, at = here();
   const html = () => { const ms = matchesOf(rid, t?.id); return `<div class="row"><h2 class="grow" style="overflow-wrap:anywhere">${esc(nameOf(r, t))} mixes well with</h2>${ib('x', 'Close', 'data-close')}</div>
     <div>${ms.map(m => `<div class="row sep" style="min-height:70px;gap:6px"><button type="button" class="row grow" style="padding:8px 0;min-width:0" data-a="open" data-v="${esc(m.r.id)}">${small(m.r, 52)}<span class="col grow"><span class="b cut" style="font-size:16px">${esc(nameOf(m.r, m.t))}</span><span class="mut sm cut">${esc([m.t?.pos, m.r.artist].filter(Boolean).join(', '))}</span></span>${facts(m.t)}</button>${ib('trash', `Remove ${esc(nameOf(m.r, m.t))}`, `data-a="rm" data-v="${esc(m.p.id)}" style="color:var(--mut);margin-right:-10px"`, 'plain')}</div>`).join('') || '<p class="mut">No matches left.</p>'}</div>${btn('Add another', 'add', '', 'plus')}`; };
-  const show = () => fill(openSheet(html(), acts, null, () => { if (edited) setTimeout(async () => { if (here() === at && !sheetState.acts) { await render(); view().scrollTop = last; } }, 40); }));
+  const show = () => fill(openSheet(html(), acts, null, () => { if (edited) setTimeout(async () => { if (here() === at && !sheetState.acts) { if (redraw) return redraw(); await render(); view().scrollTop = last; } }, 40); }));
   const acts = {
     open: async b => { edited = false; await closeSheet(); go('/record/' + b.dataset.v); }, add: async () => { edited = false; await closeSheet(); go(`/pair/${rid}/${t?.id || '-'}`); },
-    rm: async b => { const p = S.pairs.get(b.dataset.v); await dropPair(p.id); edited = true; show(); toast('Removed', 'Undo', async () => { S.pairs.set(p.id, p); delete S.dels[p.id]; const { a, b: z } = p; S.pairs.delete(p.id); await addPair(a, z); if (sheetState.acts === acts) show(); else render(); }); }
+    rm: async b => { const p = S.pairs.get(b.dataset.v); await dropPair(p.id); edited = true; show(); toast('Removed', 'Undo', async () => { S.pairs.set(p.id, p); delete S.dels[p.id]; const { a, b: z } = p; S.pairs.delete(p.id); await addPair(a, z); if (sheetState.acts === acts) show(); else if (here() === at && redraw) redraw(); else render(); }); }
   };
   show();
 }

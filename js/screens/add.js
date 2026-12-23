@@ -310,4 +310,4 @@ function stickerScreen(isNew) {
   };
 }
 export function stickers() { return use(N)?.rec.title ? stickerScreen(true) : null; }
-export function recordStickers({ id, tid: t }) { const r = S.records.get(id); if (!r) return null; if (E?.kind !== 'stick' || E.rec.id !== id) { E = { rec: structuredClone(r), pic: null, kind: 'stick' }; tid = t || null; } use(E); const s = stickerScreen(false), leave = s.leave; s.leave = () => { leave(); if (!/^\/(stickers|mood|pair)\//.test(here())) E = null; }; return s; }
+export function recordStickers({ id, tid: t }) { const r = S.records.get(id); if (!r) return null; if (E?.kind !== 'stick' || E.rec.id !== id) { E = { rec: structuredClone(r), pic: null, kind: 'stick' }; } if (E.from !== (t || null)) tid = E.from = t || null; use(E); const s = stickerScreen(false), leave = s.leave; s.leave = () => { leave(); if (!/^\/(stickers|mood|pair)\//.test(here())) E = null; }; return s; }
