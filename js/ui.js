@@ -1,9 +1,9 @@
 import P from './icons.js';
-import { PREVIEW } from './config.js';
 
-/* where we are: kept in the history entry, and in the address when there is one of our own */
+/* Where we are is kept in the history entry, not the address: iPhone asks for the camera again each time the address changes (WebKit bug 215884). */
 export const here = () => history.state?.p || decodeURI(location.hash.slice(1)) || '/';
-export const urlOf = p => PREVIEW ? undefined : '#' + encodeURI(p);
+/* The page scrolls inside #app, so the bar at the bottom never moves. */
+export const view = () => document.getElementById('app');
 
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -42,7 +42,14 @@ export const field = (label, id, value, attrs = '') => `<div class="field grow">
 export const seg = (xs, on, a) => `<div class="seg" role="group">${xs.map(([v, l]) => `<button type="button" data-a="${a}" data-v="${v}" class="${v === on ? 'on' : ''}" aria-pressed="${v === on}">${l}</button>`).join('')}</div>`;
 export const bar = (pct, color) => `<div class="bar"><i style="width:${Math.max(0, Math.min(100, pct))}%${color ? ';background:' + esc(color) : ''}"></i></div>`;
 export const li = (icon, title, sub, attrs, right) => `<button type="button" class="li" ${attrs}>${ic(icon, 24)}<span class="col grow"><span class="b" style="font-size:16px">${title}</span>${sub ? `<span class="mut sm">${sub}</span>` : ''}</span>${right ?? `<span class="mut">${ic('next', 18)}</span>`}</button>`;
-export const tabs = on => `<nav class="tabs" aria-label="Main">${[['Shelf', 'shelf', '/'], ['Crates', 'crate', '/crates'], ['Add', 'plus', '/add'], ['Moods', 'mood', '/moods'], ['More', 'more', '/more']].map(([l, i, to]) => `<button type="button" data-go="${to}" class="${on === l ? 'on' : ''}" ${on === l ? 'aria-current="page"' : ''}>${l === 'Add' ? `<span class="add">${ic(i, 20)}</span>` : ic(i, 24)}<span>${l}</span></button>`).join('')}</nav>`;
+const TABS = [['Shelf', 'shelf', '/'], ['Crates', 'crate', '/crates'], ['Add', 'plus', '/add'], ['Moods', 'mood', '/moods'], ['More', 'more', '/more']];
+/* A screen names its tab; the bar itself is built once and stays put between screens. */
+export const tabs = on => `<i hidden data-tab="${on}"></i>`;
+export function paintTabs(on) {
+  const n = $('#tabs'); n.hidden = !on; if (!on) return;
+  if (!n.firstChild) n.innerHTML = TABS.map(([l, i, to]) => `<button type="button" data-go="${to}" data-l="${l}">${l === 'Add' ? `<span class="add">${ic(i, 20)}</span>` : ic(i, 24)}<span>${l}</span></button>`).join('');
+  $$('button', n).forEach(b => { const x = b.dataset.l === on; b.classList.toggle('on', x); x ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
+}
 
 /* toast */
 let tt;
@@ -58,12 +65,12 @@ export function openSheet(html, acts = {}, after, onClose) {
   const l = $('#layer'), fresh = !sheetState.acts;
   l.innerHTML = `<div class="veil" data-veil><div class="sheet" role="dialog" aria-modal="true" tabindex="-1">${html}</div></div>`;
   sheetState.acts = acts; sheetState.onClose = onClose || null;
-  if (fresh) { sheetState.from = document.activeElement; history.pushState({ ...history.state, sheet: 1 }, ''); document.body.style.overflow = 'hidden'; $('#app').inert = true; }
+  if (fresh) { sheetState.from = document.activeElement; history.pushState({ ...history.state, sheet: 1 }, ''); $('#shell').inert = true; }
   const s = $('.sheet', l); after?.(s); (s.querySelector('[autofocus]') || s).focus({ preventScroll: true });
   return s;
 }
 export function dropSheet() {
-  $('#layer').innerHTML = ''; document.body.style.overflow = ''; $('#app').inert = false;
+  $('#layer').innerHTML = ''; $('#shell').inert = false;
   const c = sheetState.onClose; sheetState.acts = null; sheetState.onClose = null; c?.();
   sheetState.from?.isConnected && sheetState.from.focus({ preventScroll: true });
 }
@@ -72,7 +79,7 @@ export function closeSheet() {
   dropSheet();
   return new Promise(r => { sheetState.popping = r; history.back(); });
 }
-export const sheetHead = t => `<div class="row"><h2 class="grow">${t}</h2>${ib('x', 'Close', 'data-close style="background:var(--sf2)"')}</div>`;
+export const sheetHead = t => `<div class="row"><h2 class="grow">${t}</h2>${ib('x', 'Close', 'data-close')}</div>`;
 export function ask(title, body, ok, danger) {
   return new Promise(res => {
     let v = false;

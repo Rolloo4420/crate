@@ -82,11 +82,13 @@ export async function storePicture(id, photo, thumb) {
   await db.write(ops); forget(id);
 }
 export const dropPhotos = ids => db.write(ids.map(id => ['photos', id]));
-const urls = new Map();
-export function forget(id) { const u = urls.get(id); if (u) { urls.delete(id); u.then(x => x && setTimeout(() => URL.revokeObjectURL(x), 4000)); } }
+const urls = new Map(), ready = new Map();
+/* a cover already loaded once shows straight away, without a flicker */
+export const thumbNow = id => ready.get(id);
+export function forget(id) { const u = urls.get(id); ready.delete(id); if (u) { urls.delete(id); u.then(x => x && setTimeout(() => URL.revokeObjectURL(x), 4000)); } }
 export function thumbURL(id) {
   let u = urls.get(id); if (u) { urls.delete(id); urls.set(id, u); return u; }
-  u = thumbBlob(id).then(b => b ? URL.createObjectURL(b) : null); urls.set(id, u);
+  u = thumbBlob(id).then(b => b ? URL.createObjectURL(b) : null); urls.set(id, u); u.then(x => { if (x && urls.get(id) === u) ready.set(id, x); });
   if (urls.size > 500) for (const k of urls.keys()) { if (urls.size <= 400) break; if (!document.querySelector(`img[data-t="${CSS.escape(k)}"]`)) forget(k); }
   return u;
 }

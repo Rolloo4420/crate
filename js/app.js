@@ -1,4 +1,4 @@
-import { $, here, urlOf, sheetState, dropSheet, closeSheet, toast, btn } from './ui.js';
+import { $, here, view, paintTabs, sheetState, dropSheet, closeSheet, toast, btn } from './ui.js';
 import * as store from './store.js';
 import * as db from './db.js';
 import { esc } from './ui.js';
@@ -22,22 +22,23 @@ const R = [
 
 let cur = null, seq = 0; const scrolls = new Map();
 const path = here;
-export async function render() {
+export async function render(returning) {
   const p = path(), my = ++seq, from = cur?.path;
-  if (cur) { scrolls.set(cur.path, scrollY); cur.leave?.(); }
+  if (cur) { scrolls.set(cur.path, view().scrollTop); cur.leave?.(); }
   if (!store.S.set.started && !/^\/(welcome|restore|add)/.test(p)) return go('/welcome', true);
   let hit; for (const r of R) { const m = r.re.exec(p); if (m) { hit = { fn: r.fn, q: Object.fromEntries(r.keys.map((k, i) => [k, m[i + 1]])) }; break; } }
   if (!hit) return go('/', true);
   let s; try { s = await hit.fn(hit.q); } catch (e) { console.error(e); s = { html: `<div class="empty"><h1>Something went wrong</h1><p class="mut">${esc(e.message)}</p>${btn('Back to the shelf', 'home')}</div>`, acts: { home: () => go('/', true) } }; }
   if (my !== seq) { s?.leave?.(); return; }
   if (!s) return go('/', true);
-  cur = { ...s, path: p }; const el = $('#app'); el.innerHTML = s.html; s.after?.(el);
-  scrollTo(0, s.top ? 0 : from === p || history.state?.back ? scrolls.get(p) || 0 : s.keep ? scrolls.get(p) || 0 : 0);
+  cur = { ...s, path: p }; const el = view(), dock = $('#dock'); el.innerHTML = s.html; const f = $('.foot', el), tab = $('[data-tab]', el);
+  dock.replaceChildren(...(f ? [f] : [])); paintTabs(tab && !f ? tab.dataset.tab : ''); s.after?.(el);
+  el.scrollTop = s.top ? 0 : from === p || returning || s.keep ? scrolls.get(p) || 0 : 0;
   if (from !== undefined && from !== p) { const h = $('h1', el); if (h) { h.tabIndex = -1; h.style.outline = 'none'; h.focus({ preventScroll: true }); document.title = h.textContent + (h.textContent === 'Crate' ? '' : ' · Crate'); } }
 }
 export function go(to, replace) {
-  const d = history.state?.d || 0;
-  history[replace ? 'replaceState' : 'pushState']({ d: replace ? d : d + 1, p: to }, '', urlOf(to)); return render();
+  const d = history.state?.d || 0; if (to === here() && !replace) { view().scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  history[replace ? 'replaceState' : 'pushState']({ d: replace ? d : d + 1, p: to }, '', location.pathname + location.search); return render();
 }
 export function back(fallback = '/') { if ((history.state?.d || 0) > 0) history.back(); else go(fallback, true); }
 
@@ -45,7 +46,7 @@ addEventListener('popstate', () => {
   if (sheetState.popping) { const r = sheetState.popping; sheetState.popping = null; r(); return; }
   if (sheetState.acts) { dropSheet(); return; }
   if (cur && cur.path === path()) return;
-  render();
+  render(true);
 });
 document.addEventListener('click', async e => {
   const veil = e.target.matches?.('[data-veil]'), c = e.target.closest('[data-close]'); if (veil || c) return closeSheet();
@@ -53,9 +54,11 @@ document.addEventListener('click', async e => {
   if (b.hasAttribute('data-back')) return cur?.back ? cur.back() : back();
   if (b.dataset.go) { await closeSheet(); return go(b.dataset.go); }
   const acts = b.closest('#layer') ? sheetState.acts : cur?.acts, fn = acts?.[b.dataset.a];
-  if (fn) { try { await fn(b, e); } catch (x) { fail(x); } }
+  if (fn && !b.dataset.busy) { b.dataset.busy = 1; try { await fn(b, e); } catch (x) { fail(x); } finally { delete b.dataset.busy; } }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheetState.acts) closeSheet(); });
+/* iPhone can leave the whole app pushed up after the keyboard closes */
+addEventListener('focusout', () => setTimeout(() => { if (!/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName) && (scrollY || scrollX)) scrollTo(0, 0); }, 60));
 export function fail(x) {
   console.error(x);
   toast(x?.name === 'QuotaExceededError' ? 'This phone is out of space for Crate. Nothing was lost. Free some space or pack away a shelf.' : x?.message || 'That did not work.');
@@ -63,7 +66,7 @@ export function fail(x) {
 
 (async () => {
   try { await store.load(); } catch (e) { console.error(e); $('#app').innerHTML = `<div class="full" style="justify-content:center"><h1>Crate could not open your collection</h1><p class="mut lg">Close the app fully and open it again. If it keeps happening, your phone may be out of space.</p><p class="mut xs">${esc(e.message)}</p></div>`; return; }
-  await add.loadDraft(); history.replaceState({ d: 0, p: here() }, ''); await render();
+  await add.loadDraft(); history.replaceState({ d: 0, p: here() }, '', location.pathname + location.search); await render();
   if (db.temporary) toast('This browser is not letting Crate save. Anything you add here disappears when you close it.');
   safe.boot();
   if (!PREVIEW && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {

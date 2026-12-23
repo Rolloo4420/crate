@@ -1,4 +1,4 @@
-import { $, here, esc, ic, ib, btn, goBtn, head, tabs, field, li, bar, logo, fmt, plural, bytes, ago, openSheet, closeSheet, sheetHead, toast, ask } from '../ui.js';
+import { $, here, view, esc, ic, ib, btn, goBtn, head, tabs, field, li, bar, logo, fmt, plural, bytes, ago, openSheet, closeSheet, sheetHead, toast, ask } from '../ui.js';
 import * as db from '../db.js';
 import { S, M, list, moods, real, unsaved, health, setting, start, planSplit, applySplit, clearShelves, shelves, shelfRecords, saveThing, saveRecord, putRecords, deleteRecords, deleteThing, dropPhotos, usedBytes, filtered, blank, newTrack, norm } from '../store.js';
 import { planParts, buildPart, markSaved, handOver, restoreFiles, verifyFiles, unpackFiles } from '../backup.js';
@@ -14,7 +14,7 @@ const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform 
 const installed = () => PREVIEW || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 let prompt = null; addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; });
 const tick = (t = '') => p => { const x = $('#pg'); if (x) x.innerHTML = `${bar(p * 100, '#ff7f50')}<span class="mut sm num">${t} ${Math.round(p * 100)}%</span>`; };
-const pick = multiple => new Promise(r => { const i = document.createElement('input'); i.type = 'file'; i.multiple = multiple; i.onchange = () => r([...i.files]); i.oncancel = () => r([]); i.click(); });
+const pick = multiple => new Promise(r => { const i = document.createElement('input'); i.type = 'file'; i.multiple = multiple; i.hidden = true; const end = x => { i.remove(); r(x); }; i.onchange = () => end([...i.files]); i.oncancel = () => end([]); document.body.append(i); i.click(); });
 let awake; const busy = async fn => { try { awake = await navigator.wakeLock?.request('screen').catch(() => null); return await fn(); } finally { awake?.release?.().catch(() => { }); awake = null; } };
 
 /* ---- starting ---- */
@@ -88,7 +88,7 @@ export function backup() {
     }
   };
 }
-const keepPlace = async f => { const y = scrollY; await f(); scrollTo(0, y); };
+const keepPlace = async f => { const y = view().scrollTop; await f(); view().scrollTop = y; };
 async function build(i) {
   const parts = i ? part.parts : planParts(); const mine = part = { parts, i, built: null }; if (i) await keepPlace(render);
   const built = await busy(() => buildPart(parts[i], i, parts.length, tick('Packing'))); if (part === mine) { part.built = built; await keepPlace(render); }
@@ -134,7 +134,7 @@ export async function healthScreen() {
   }[h.advice]();
   const row = (ok, t, p) => `<div class="row sep" style="gap:14px;min-height:66px"><span class="${ok ? 'ok' : 'warn'}">${ic(ok ? 'check' : 'info', 24)}</span><div class="col grow"><span class="b" style="font-size:16px">${t}</span><span class="mut sm">${p}</span></div></div>`;
   return {
-    html: `<main class="page" style="gap:20px">${head('Collection health', true)}${top}<div class="stats"><div><b class="num">${fmt(h.recs)}</b><span class="mut sm">records</span></div><div><b class="num">${bytes(h.used)}</b><span class="mut sm">used</span></div><div><b>${ago(h.last)}</b><span class="mut sm">last backup</span></div></div>
+    html: `<main class="page" style="gap:20px">${head('Collection health', true)}${top}<div class="stats"><div><b class="num">${fmt(h.recs)}</b><span class="mut sm">${h.recs === 1 ? "record" : "records"}</span></div><div><b class="num">${bytes(h.used)}</b><span class="mut sm">used</span></div><div><b>${ago(h.last)}</b><span class="mut sm">last backup</span></div></div>
     <div>${row(h.kept, 'Protected on this phone', h.kept ? 'The phone agreed to keep your records' : installed() ? 'The phone has not promised to keep them, so back up often' : 'Add Crate to your Home Screen to make them safer')}${row(!h.sp.low, 'Space on this phone', h.sp.quota ? `${h.sp.low ? 'Running low, about' : 'About'} ${bytes(h.sp.free)} free for Crate` : 'This phone does not say')}${S.set.drive ? row(drive.signedIn(), 'Google Drive sign-in', drive.signedIn() ? 'Working' : 'Sign in again from Backup to continue') : ''}</div>${h.kept ? '' : btn('Ask the phone to keep them', 'keep', 'ghost')}</main>${tabs('More')}`,
     acts: { no: async () => { await setting({ splitNo: Date.now() }); render(); }, keep: async () => { const ok = await navigator.storage?.persist?.().catch(() => false); toast(ok ? 'The phone agreed to keep your records' : 'The phone said no for now. A backup keeps you safe either way.'); render(); } }
   };

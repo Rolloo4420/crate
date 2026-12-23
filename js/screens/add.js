@@ -1,4 +1,4 @@
-import { $, $$, here, esc, ic, dot, ib, btn, head, field, seg, toast, uid, ask, closeSheet, openSheet, sheetHead } from '../ui.js';
+import { $, $$, here, view, esc, ic, dot, ib, btn, head, field, seg, toast, uid, ask, closeSheet, openSheet, sheetHead } from '../ui.js';
 import * as db from '../db.js';
 import { S, blank, newTrack, saveRecord, sides, sideOf, cleanBpm, moods, thumbBlob, norm, list, M } from '../store.js';
 import { makePhoto, loadImage } from '../photo.js';
@@ -18,15 +18,16 @@ const setPic = b => { if (picURL) URL.revokeObjectURL(picURL); picURL = b ? URL.
 const startNew = () => { N = { rec: blank(), pic: null, isNew: true }; };
 const myCover = (w, s) => { if (D.pic && !picURL) setPic(D.pic.photo); return `<div class="cw" style="width:${w}px">${picURL ? `<div class="cov"><img class="in-view" alt="Sleeve photo" src="${picURL}"></div>` : cover(D.rec.photo ? D.rec.id : '')}${s ? onCover(D.rec.moods, s, 5) : ''}</div>`; };
 
+const LINE = 'Line up the sleeve inside the corners', SCAN = 'Point at the barcode on the back';
 export function camera() {
-  const forEdit = pending?.edit; let stream, dead = false, scan = false, lit = false;
-  const stop = () => { dead = true; stream?.getTracks().forEach(t => t.stop()); };
+  const forEdit = pending?.edit; let stream, dead = false, asking = false, watch, scan = false, lit = false;
+  const off = () => { stream?.getTracks().forEach(t => t.stop()); stream = null; }, stop = () => { dead = true; scan = false; off(); document.removeEventListener('visibilitychange', watch); };
   const html = `<main class="cam"><div class="row" style="padding:8px 18px 14px">${ib('x', 'Close', 'data-back')}<h1 class="grow" style="font-size:21px">${forEdit ? 'New photo' : 'Add a record'}</h1><span id="fl" hidden>${ib('flash', 'Light', 'data-a="flash"')}</span></div>
   <div class="view"><video playsinline muted autoplay></video><div class="guide"><i></i><i></i><i></i><i></i></div><div id="no" class="empty" hidden style="position:absolute;inset:0;justify-content:center;background:#17151a"></div></div>
   <div style="padding:18px 18px var(--bot);display:flex;flex-direction:column;gap:20px;align-items:center"><p id="tip" aria-live="polite">Line up the sleeve inside the corners</p>
   <div class="row" style="gap:44px"><button type="button" class="sq" aria-label="Choose from photos" data-a="pick">${ic('photo')}</button><button type="button" class="shut" aria-label="Take photo" data-a="shoot" disabled></button>${forEdit ? '<span style="width:52px"></span>' : `<button type="button" class="sq" aria-label="Scan barcode" aria-pressed="false" id="sc" data-a="scan">${ic('bar')}</button>`}</div>
   ${forEdit ? '' : `<div class="row" style="gap:10px;width:100%">${btn('Search instead', 'find', 'ghost', '', 'style="font-size:15px"')}${btn('Type it myself', 'type', 'ghost', '', 'style="font-size:15px"')}</div>`}</div>
-  <input type="file" accept="image/*" id="file" hidden><input type="file" accept="image/*" capture="environment" id="cap" hidden></main>`;
+  <input type="file" accept="image/*" id="file" hidden></main>`;
   /* the guide square, in the video's own pixels */
   const boxOf = (v, g) => { const a = v.getBoundingClientRect(), b = g.getBoundingClientRect(), k = Math.max(a.width / v.videoWidth, a.height / v.videoHeight), ox = (a.width - v.videoWidth * k) / 2, oy = (a.height - v.videoHeight * k) / 2; return { x: (b.left - a.left - ox) / k, y: (b.top - a.top - oy) / k, w: b.width / k, h: b.height / k }; };
   const got = async (src, box) => { const pic = await makePhoto(src, box); await took(pic); };
@@ -40,27 +41,34 @@ export function camera() {
       await new Promise(r => setTimeout(r, 180));
     }
   };
+  /* Opens by itself. The phone asks for permission the first time; if it was refused, a button asks again. */
+  const start = async () => {
+    if (asking || dead || stream) return; asking = true; const v = $('.view video'), n = $('#no'), shut = $('.shut'), tip = $('#tip'); n.hidden = true; shut.disabled = true; tip.textContent = 'Opening the camera. Tap Allow if your phone asks.';
+    try {
+      const md = navigator.mediaDevices; if (!md?.getUserMedia) throw new Error('none');
+      const size = { width: { ideal: 1920 }, height: { ideal: 1440 } };
+      let s; try { s = await md.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, ...size } }); } catch (e) { if (e.name === 'NotAllowedError' || e.name === 'NotFoundError') throw e; s = await md.getUserMedia({ audio: false, video: true }); }
+      if (dead || document.hidden) { s.getTracks().forEach(t => t.stop()); return; }
+      stream = s; v.muted = true; v.playsInline = true; v.onloadeddata = () => { shut.disabled = false; tip.textContent = scan ? SCAN : LINE; }; v.srcObject = s; v.play().catch(() => { });
+      const track = s.getVideoTracks()[0]; track.onended = () => { if (stream === s) { off(); if (!dead && !document.hidden) start(); } }; $('#fl').hidden = !track.getCapabilities?.().torch;
+    } catch (e) {
+      if (dead) return; const no = e.name === 'NotAllowedError'; tip.textContent = ''; n.hidden = false;
+      n.innerHTML = `<h2>${no ? 'The camera is off for Crate' : e.name === 'NotReadableError' ? 'Another app is using the camera' : 'No camera here'}</h2><p class="mut">${no ? 'Tap the button and choose Allow. If nothing happens, allow the camera for Crate in your phone settings.' : 'You can still add a picture you already have.'}</p><div class="col" style="gap:10px;width:260px">${btn('Turn on the camera', 'on', 's')}${btn('Choose from photos', 'pick', 'ghost s')}</div>`;
+    } finally { asking = false; }
+  };
   return {
     html, leave: () => { stop(); if (here() !== '/add/crop') pending = null; }, back: () => { const e = pending?.edit; pending = null; back(e ? '/edit/' + e : '/'); },
     after: async el => {
       const pickFile = async i => { const f = i.files[0]; i.value = ''; if (!f) return; try { pending = { ...pending, img: await loadImage(f) }; go('/add/crop'); } catch (e) { fail(e); } };
-      $('#file', el).onchange = e => pickFile(e.target); $('#cap', el).onchange = e => pickFile(e.target);
-      const v = $('video', el);
-      try {
-        if (!navigator.mediaDevices?.getUserMedia) throw new Error('none');
-        stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } } });
-        if (dead) return stop(); v.srcObject = stream; await v.play().catch(() => { }); $('.shut', el).disabled = false;
-        if (stream.getVideoTracks()[0].getCapabilities?.().torch) $('#fl', el).hidden = false;
-      } catch (e) {
-        if (dead) return; const n = $('#no', el); n.hidden = false; $('#tip', el).textContent = ''; $('.shut', el).disabled = true;
-        n.innerHTML = `<h2>${e.name === 'NotAllowedError' ? 'Crate cannot use the camera' : 'No camera here'}</h2><p class="mut">${e.name === 'NotAllowedError' ? 'Allow the camera for Crate in your phone settings, or use one of these.' : 'You can still add a picture you already have.'}</p><div class="col" style="gap:10px;width:260px">${btn('Open the camera app', 'cap', 's')}${btn('Choose from photos', 'pick', 'ghost s')}</div>`;
-      }
+      $('#file', el).onchange = e => pickFile(e.target);
+      watch = () => { if (document.hidden) off(); else if (!dead && !stream) start(); }; document.addEventListener('visibilitychange', watch);
+      return start();
     },
     acts: {
-      pick: () => $('#file').click(), cap: () => $('#cap').click(),
+      pick: () => $('#file').click(), on: () => { asking = false; return start(); },
       shoot: async b => { const v = $('video'); if (!v.videoWidth) return; b.disabled = true; try { const x = boxOf(v, $('.guide')); scan = false; await got(v, { x: x.x, y: x.y + (x.h - x.w) / 2, s: x.w }); } finally { b.disabled = false; } },
       flash: async () => { lit = !lit; await stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: lit }] }); },
-      scan: b => { scan = !scan; b.style.cssText = scan ? 'background:var(--o);color:var(--k)' : ''; b.setAttribute('aria-pressed', scan); $('.guide').classList.toggle('code', scan); $('#tip').textContent = scan ? 'Point at the barcode on the back' : 'Line up the sleeve inside the corners'; if (scan) loop(); },
+      scan: b => { scan = !scan; b.style.cssText = scan ? 'background:var(--o);color:var(--k)' : ''; b.setAttribute('aria-pressed', scan); $('.guide').classList.toggle('code', scan); $('#tip').textContent = scan ? SCAN : LINE; if (scan) loop(); },
       find: () => { startNewIfNone(); findQ = ''; go('/add/find'); }, type: () => { startNewIfNone(); go('/add/details'); }
     }
   };
@@ -112,7 +120,7 @@ export function find() {
     <div id="res" class="col" style="gap:16px"><div class="row" style="gap:16px;align-items:flex-start">${D.pic ? myCover(112) : ''}<p class="mut grow">The catalogue number is printed on the spine and the record's label, like <b>NV 007</b>. It gives the best match.</p></div></div></main><div class="foot" id="ft">${btn('Type it myself', 'type', 'ghost')}</div>`,
     after: el => { $('form', el).onsubmit = e => { e.preventDefault(); goFind(); }; if (findQ) goFind(); }, leave: () => run++,
     acts: {
-      go: goFind, sel: b => { scrollTo(0, 0); pick(+b.dataset.v); }, scan: () => go('/add'), type: () => go('/add/details'),
+      go: goFind, sel: b => { view().scrollTop = 0; pick(+b.dataset.v); }, scan: () => go('/add'), type: () => go('/add/details'),
       yes: async () => {
         const r = D.rec, d = info; Object.assign(r, { title: d.title, artist: d.artist, label: d.label, cat: d.cat, year: d.year, genre: d.genre, format: d.format, videos: d.videos, ref: { src: d.src, id: String(d.id), url: d.url } });
         if (d.tracks.length) r.tracks = d.tracks.map(t => ({ ...newTrack(t.pos), title: t.title })); await keep('/add/details'); go('/add/details');
@@ -165,9 +173,9 @@ function stickerScreen(isNew) {
     <div class="foot">${isNew ? btn('Save to shelf', 'save') + btn('Save and add another', 'again', 'ghost') : btn('Save', 'save')}</div>`,
     after: el => { fill(el); $('.chip.on', el)?.scrollIntoView({ block: 'nearest', inline: 'center' }); },
     acts: {
-      m: async b => { const o = tr || r, v = b.dataset.v; o.moods = o.moods.includes(v) ? o.moods.filter(x => x !== v) : [...o.moods, v]; const y = scrollY; await render(); scrollTo(0, y); $(`.mg [data-v="${CSS.escape(v)}"]`)?.focus({ preventScroll: true }); keep('/add/stickers'); },
+      m: async b => { const o = tr || r, v = b.dataset.v; o.moods = o.moods.includes(v) ? o.moods.filter(x => x !== v) : [...o.moods, v]; const y = view().scrollTop; await render(); view().scrollTop = y; $(`.mg [data-v="${CSS.escape(v)}"]`)?.focus({ preventScroll: true }); keep('/add/stickers'); },
       mode: b => { tid = b.dataset.v === 'track' ? named[0].id : null; render(); }, tr: b => { tid = b.dataset.v; render(); }, new: () => { keep('/add/stickers'); go('/mood/new'); },
-      save: async b => { b.disabled = true; try { await save(); if (isNew) { await go('/', true); scrollTo(0, 0); toast('On your shelf'); } else back('/'); } finally { b.disabled = false; } },
+      save: async b => { b.disabled = true; try { await save(); if (isNew) { await go('/', true); view().scrollTop = 0; toast('On your shelf'); } else back('/'); } finally { b.disabled = false; } },
       again: async b => { b.disabled = true; try { await save(); await go('/add', true); toast('On your shelf. Next one.'); } finally { b.disabled = false; } }
     }
   };

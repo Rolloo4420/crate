@@ -1,8 +1,8 @@
 /* Covers, stickers on covers, and the shelf grid that only draws what is on screen. */
-import { esc, ic, dot, $ } from './ui.js';
-import { M, thumbURL, bpmOf } from './store.js';
+import { esc, ic, dot, view } from './ui.js';
+import { M, thumbURL, thumbNow, bpmOf } from './store.js';
 
-export const cover = (id, style = '', cls = '') => `<div class="cov ${cls}" style="${style}"><span class="ph">${ic('disc', 26)}</span>${id ? `<img alt="" data-t="${esc(id)}">` : ''}</div>`;
+export const cover = (id, style = '', cls = '') => `<div class="cov ${cls}" style="${style}"><span class="ph">${ic('disc', 26)}</span>${id ? `<img alt="" data-t="${esc(id)}" ${thumbNow(id) ? `class="in-view" src="${thumbNow(id)}"` : ''}>` : ''}</div>`;
 export const small = (r, s = 52) => cover(r?.photo ? r.id : '', `width:${s}px;border-radius:5px`);
 export const stickers = (ids, s = 20, max = 4) => { const m = M(ids); return m.length ? `<div class="stk">${m.slice(0, max).map(x => dot(x, s)).join('')}</div>` : ''; };
 export const dots = (ids, s = 14, max = 4) => { const m = M(ids); return m.length ? `<span class="dots">${m.slice(0, max).map(x => dot(x, s)).join('')}</span>` : ''; };
@@ -21,7 +21,7 @@ export function grid(box, recs, { tap, picked } = {}) {
     return b;
   };
   const paint = () => {
-    const top = scrollY - (box.getBoundingClientRect().top + scrollY), a = Math.max(0, Math.floor(top / rh) - 3) * cols, z = Math.min(recs.length, (Math.ceil((top + innerHeight) / rh) + 3) * cols);
+    const sc = view(), top = sc.getBoundingClientRect().top - box.getBoundingClientRect().top, a = Math.max(0, Math.floor(top / rh) - 3) * cols, z = Math.min(recs.length, (Math.ceil((top + sc.clientHeight) / rh) + 3) * cols);
     for (const [i, el] of live) if (i < a || i >= z) { el.remove(); live.delete(i); }
     const f = document.createDocumentFragment(); let n = 0;
     for (let i = a; i < z; i++) if (!live.has(i)) { const c = cell(recs[i], i); live.set(i, c); f.append(c); n++; }
@@ -29,6 +29,6 @@ export function grid(box, recs, { tap, picked } = {}) {
   };
   let raf = 0; const on = () => raf ||= requestAnimationFrame(() => { raf = 0; paint(); });
   box.onclick = e => { const b = e.target.closest('.cell'); if (b) tap(b.dataset.r, id => { const i = recs.findIndex(r => r.id === id); if (live.has(i)) { live.get(i).remove(); live.delete(i); paint(); } }); };
-  addEventListener('scroll', on, { passive: true }); paint();
-  return () => { removeEventListener('scroll', on); cancelAnimationFrame(raf); };
+  const sc = view(); sc.addEventListener('scroll', on, { passive: true }); paint();
+  return () => { sc.removeEventListener('scroll', on); cancelAnimationFrame(raf); };
 }

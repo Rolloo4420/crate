@@ -1,4 +1,4 @@
-import { $, $$, esc, ic, ib, btn, head, tabs, field, openSheet, closeSheet, sheetHead, today, dayName, plural, uid, ask, toast, li } from '../ui.js';
+import { $, $$, view, esc, ic, ib, btn, head, tabs, field, openSheet, closeSheet, sheetHead, today, dayName, plural, uid, ask, toast, li } from '../ui.js';
 import { S, list, crateRecords, marksIn, saveThing, deleteThing, filtered, M, moods } from '../store.js';
 import { cover, small, dots, fill, grid } from '../covers.js';
 import { go, back, render } from '../app.js';
@@ -104,10 +104,10 @@ export function order({ id }) {
       fill(el); const bd = $('#bd', el);
       bd.onkeydown = e => { const g = e.target.closest('[data-g]'); if (!g || !/^Arrow(Up|Down)$/.test(e.key)) return; e.preventDefault(); const k = +g.dataset.g, to = k + (e.key === 'ArrowUp' ? -1 : 1); move(k, to); $(`[data-g="${Math.max(0, Math.min(O.length - 1, to))}"]`)?.focus(); };
       bd.onpointerdown = e => {
-        const g = e.target.closest('[data-g]'); if (!g) return; e.preventDefault(); const k = +g.dataset.g, els = $$('.oi', bd), me = els[k], h = els.length > 1 ? els[1].offsetTop - els[0].offsetTop : 81, y0 = e.clientY + scrollY; let to = k, cy = e.clientY, raf;
+        const g = e.target.closest('[data-g]'); if (!g) return; e.preventDefault(); const k = +g.dataset.g, els = $$('.oi', bd), me = els[k], h = els.length > 1 ? els[1].offsetTop - els[0].offsetTop : 81, sc = view(), y0 = e.clientY + sc.scrollTop; let to = k, cy = e.clientY, raf;
         g.setPointerCapture(e.pointerId); me.classList.add('drag');
-        const upd = () => { const dy = cy + scrollY - y0; me.style.transform = `translate(6px,${dy}px)`; to = Math.max(0, Math.min(O.length - 1, k + Math.round(dy / h))); els.forEach((x, i) => { if (i !== k) x.style.transform = i > k && i <= to ? `translateY(${-h}px)` : i < k && i >= to ? `translateY(${h}px)` : ''; }); };
-        const tick = () => { const s = cy < 110 ? -9 : cy > innerHeight - 140 ? 9 : 0; if (s) { scrollBy(0, s); upd(); } raf = requestAnimationFrame(tick); }; tick();
+        const upd = () => { const dy = cy + sc.scrollTop - y0; me.style.transform = `translate(6px,${dy}px)`; to = Math.max(0, Math.min(O.length - 1, k + Math.round(dy / h))); els.forEach((x, i) => { if (i !== k) x.style.transform = i > k && i <= to ? `translateY(${-h}px)` : i < k && i >= to ? `translateY(${h}px)` : ''; }); };
+        const tick = () => { const s = cy < 110 ? -9 : cy > innerHeight - 170 ? 9 : 0; if (s) { sc.scrollTop += s; upd(); } raf = requestAnimationFrame(tick); }; tick();
         g.onpointermove = x => { cy = x.clientY; upd(); }; g.onpointerup = g.onpointercancel = x => { cancelAnimationFrame(raf); g.onpointermove = g.onpointerup = g.onpointercancel = null; if (x.type === 'pointercancel' || to === k) paint(); else move(k, to); };
       };
     },
