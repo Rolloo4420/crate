@@ -60,6 +60,7 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheetState.acts) closeSheet(); });
 watchFit();
+document.addEventListener('dblclick', e => e.preventDefault(), { passive: false }); // some iPhones zoom on a double tap even when the style says not to
 export function fail(x) {
   console.error(x);
   toast(x?.name === 'QuotaExceededError' ? 'This phone is out of space for Crate. Nothing was lost. Free some space or pack away a shelf.' : x?.message || 'That did not work.');

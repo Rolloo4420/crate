@@ -3,7 +3,6 @@ import * as db from './db.js';
 import { S, list, real, setting, photoBlob, thumbBlob, storePicture, putRecords, sideOf } from './store.js';
 import { Zip, readZip } from './zip.js';
 import { loadImage, thumbOf, sha } from './photo.js';
-import { today } from './ui.js';
 
 const PART = 1e8;
 const LOCAL = ['bk', 'loc', 'demo'];
@@ -66,9 +65,13 @@ export function planParts() {
   for (const r of real()) { const s = (r.photo ? (r.loc === 'here' ? r.photo.size : 0) + r.photo.ts : 0) + 1500; if (n + s > PART && parts.at(-1).length) { parts.push([]); n = 0; } parts.at(-1).push(r.id); n += s; }
   return parts;
 }
-export async function buildPart(ids, i, of, tick) {
+/* Every backup holds the whole collection, so the newest one is always enough. All parts of one share the moment it was started (set).
+   The name begins with date and time, so files line up in order wherever they are kept. */
+const stamp = ts => { const d = new Date(ts), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`; };
+export const fileName = (b, i = 0) => `crate-backup-${stamp(b.at)}-${b.n}-record${b.n === 1 ? '' : 's'}${b.of > 1 ? `-part-${i + 1}-of-${b.of}` : ''}.zip`;
+export async function buildPart(ids, i, of, tick, set = Date.now(), total = ids.length) {
   const recs = ids.map(x => S.records.get(x)).filter(Boolean).map(r => ({ ...r })), z = new Zip(), saved = [], metaAt = S.set.meta || 0;
-  z.add('crate.json', new TextEncoder().encode(JSON.stringify({ ...snapshot(recs), part: i + 1, of })));
+  z.add('crate.json', new TextEncoder().encode(JSON.stringify({ ...snapshot(recs), part: i + 1, of, set, total })));
   let n = 0;
   for (const r of recs) {
     const p = r.photo && r.loc === 'here' ? await photoBlob(r.id) : null, t = r.photo ? await thumbBlob(r.id) : null;
@@ -76,24 +79,76 @@ export async function buildPart(ids, i, of, tick) {
     if (!r.photo || p || r.loc === 'away') saved.push([r.id, r.updated]);
     if (++n % 25 === 0) { tick?.(n / recs.length); await new Promise(f => setTimeout(f)); }
   }
-  return { name: `crate-backup-${today()}${of > 1 ? `-part-${i + 1}-of-${of}` : ''}.zip`, blob: z.done(), saved, metaAt };
+  return { name: fileName({ at: set, n: total, of }, i), blob: z.done(), saved, metaAt };
 }
-export async function markSaved(saved, metaAt, last) {
+const remember = b => [b, ...(S.set.backups || []).filter(x => x.at !== b.at)].sort((a, c) => c.at - a.at).slice(0, 50);
+export async function markSaved(saved, metaAt, last, made) {
   await putRecords(saved.map(([k, u]) => { const r = S.records.get(k); return r && r.updated === u ? { ...r, bk: u } : null; }).filter(Boolean), false);
-  if (last) await setting({ lastBackup: Date.now(), metaBk: metaAt });
+  if (last) await setting({ lastBackup: Date.now(), metaBk: metaAt, ...(made ? { backups: remember(made) } : {}) });
 }
+/* On Android, Chrome 132 and newer can save straight into Google Drive. */
+export const canPick = /Android/.test(navigator.userAgent) && 'showSaveFilePicker' in window;
 export async function handOver(name, blob) {
+  if (canPick) try {
+    const h = await showSaveFilePicker({ suggestedName: name, types: [{ description: 'Crate backup', accept: { 'application/zip': ['.zip'] } }] }), w = await h.createWritable(); await w.write(blob); await w.close();
+    if ((await h.getFile()).size === blob.size) return true; // a copy that is not complete does not count: download it as well
+  } catch (e) { if (e.name === 'AbortError') return false; }
   const f = new File([blob], name, { type: 'application/zip' });
-  if (/iPhone|iPad|iPod/.test(navigator.userAgent) && navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return true; } catch (e) { if (e.name === 'AbortError') return false; } }
+  if (/iPhone|iPad|iPod/.test(navigator.userAgent) && navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return true; } catch (e) { if (e.name === 'AbortError' || e.name === 'NotAllowedError') return false; } }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); return true;
+}
+/* Android only: one folder the user picked. Chrome 132 and newer may write there without asking; if it does ask again, that takes one tap.
+   An iPhone has nothing like it: there every save goes through the share screen. */
+export const canFolder = /Android/.test(navigator.userAgent) && 'showDirectoryPicker' in window;
+const RW = { mode: 'readwrite' }, KEEP = 3;
+export async function folder() { if (!canFolder) return null; const h = await db.get('kv', 'folder').catch(() => null); if (!h) return null; try { return { h, name: h.name, ok: await h.queryPermission(RW) === 'granted' }; } catch { return null; } }
+export async function pickFolder() { let h; try { h = await showDirectoryPicker({ id: 'crate', mode: 'readwrite', startIn: 'documents' }); } catch (e) { if (e.name === 'AbortError') return false; throw new Error('This phone could not open that folder. Try another one, or save a copy instead.'); } await db.put('kv', 'folder', h); return true; }
+export const forgetFolder = () => db.del('kv', 'folder');
+let writing = false;
+export async function saveToFolder(ask, tick) {
+  const f = await folder(); if (!f || writing) return false; if (!f.ok && !(ask && await f.h.requestPermission(RW) === 'granted')) return false;
+  writing = true;
+  try {
+    const parts = planParts(), made = { at: Date.now(), n: real().length, of: parts.length, auto: 1 }, done = [];
+    for (const [i, ids] of parts.entries()) {
+      const b = await buildPart(ids, i, parts.length, tick, made.at, made.n), fh = await f.h.getFileHandle(b.name, { create: true }), w = await fh.createWritable(); await w.write(b.blob); await w.close();
+      if ((await fh.getFile()).size !== b.blob.size) throw new Error('The backup did not save completely. Try again or choose another folder.'); done.push(b);
+    }
+    for (const [i, b] of done.entries()) await markSaved(b.saved, b.metaAt, i === done.length - 1, made);
+    /* tidy up: only files Crate saved here by itself, and never while an older one may hold the only sharp photo of a packed record */
+    if (!real().some(r => r.photo && r.loc !== 'here')) {
+      const old = (S.set.backups || []).filter(b => b.auto).slice(KEEP), gone = [];
+      for (const b of old) { let ok = true; for (let i = 0; i < b.of; i++) await f.h.removeEntry(fileName(b, i)).catch(e => { if (e.name !== 'NotFoundError') ok = false; }); if (ok) gone.push(b.at); }
+      if (gone.length) await setting({ backups: S.set.backups.filter(b => !gone.includes(b.at)) });
+    }
+    return true;
+  } finally { writing = false; }
 }
 async function openBackup(file) {
   const z = await readZip(file), j = z.get('crate.json'); if (!j) throw new Error('This is not a Crate backup file.');
   let raw; try { raw = JSON.parse(new TextDecoder().decode(await j())); } catch { throw new Error('This backup file is damaged.'); }
-  return { z, d: clean(raw), part: num(raw.part) || 1, of: num(raw.of) || 1 };
+  return { z, d: clean(raw), part: num(raw.part) || 1, of: num(raw.of) || 1, set: num(raw.set), total: num(raw.total), file };
 }
-export async function restoreFiles(files, tick) {
-  const open = []; for (const f of files) open.push(await openBackup(f)); // check every file before touching anything
+/* Sorts chosen files into whole backups, newest first. Nothing on the phone changes here. */
+export async function lookInside(files) {
+  const sets = [], unread = []; let err;
+  for (const f of files) {
+    let o; try { o = await openBackup(f); } catch (e) { err = e; unread.push(f.name); continue; }
+    /* backups from before 1.5.0 have no set: their parts were made within hours of each other */
+    let s = sets.find(x => o.set ? x.set === o.set : !x.set && o.of > 1 && x.of === o.of && Math.abs(x.at - o.d.made) < 6 * 36e5 && !x.open.some(y => y.part === o.part));
+    if (!s) sets.push(s = { set: o.set, at: o.set || o.d.made, of: o.of, open: [] }); if (!s.open.some(y => y.part === o.part)) s.open.push(o);
+    s.n = o.total || s.open.reduce((n, y) => n + y.d.records.length, 0); s.missing = s.of - s.open.length;
+  }
+  if (!sets.length) throw err || new Error('This is not a Crate backup file.');
+  return { sets: sets.sort((a, b) => b.at - a.at), unread };
+}
+/* Brings back one backup. Older ones chosen with it only lend sharp photos that a newer one no longer carries. */
+export async function restoreSet(set, others, tick) {
+  const r = await restoreOpen(set.open, tick), need = () => [...S.records.values()].filter(x => x.photo && x.loc !== 'here' && !S.shelves.get(x.shelf)?.packed);
+  for (const o of others) { const recs = need(); if (!recs.length) break; await unpackFiles(o.open.map(x => x.file), recs, tick); }
+  await setting({ backups: remember({ at: set.at, n: set.n, of: set.of }) }); return r;
+}
+async function restoreOpen(open, tick) {
   let count = 0, bad = 0, done = 0; const total = open.reduce((n, o) => n + o.d.records.length, 0), have = new Set(open.map(o => o.part)), of = Math.max(...open.map(o => o.of));
   for (const { z, d } of open) {
     await merge(d, { bring: true, saved: true }); const upd = [];

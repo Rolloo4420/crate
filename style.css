@@ -24,6 +24,8 @@ h1,h2,.fam{font-family:var(--fam);font-weight:700;letter-spacing:-.01em;line-hei
 h1{font-size:32px}h2{font-size:19px}
 .back h1{font-size:23px}
 button,input{font:inherit;color:inherit}
+/* no double-tap zoom anywhere; pinching still works */
+*{touch-action:manipulation}
 button{background:none;border:0;margin:0;padding:0;text-align:left;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 button:disabled{opacity:.45;cursor:default}
 :focus-visible{outline:2px solid var(--ink);outline-offset:2px}

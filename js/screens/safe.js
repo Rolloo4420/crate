@@ -1,7 +1,7 @@
 import { $, here, view, esc, ic, ib, btn, goBtn, head, tabs, field, li, bar, logo, fmt, plural, bytes, ago, openSheet, closeSheet, sheetHead, toast, ask } from '../ui.js';
 import * as db from '../db.js';
 import { S, M, list, moods, real, unsaved, health, setting, start, planSplit, applySplit, clearShelves, shelves, shelfRecords, saveThing, saveRecord, putRecords, deleteRecords, deleteThing, dropPhotos, usedBytes, filtered, blank, newTrack, norm } from '../store.js';
-import { planParts, buildPart, markSaved, handOver, restoreFiles, verifyFiles, unpackFiles } from '../backup.js';
+import { canFolder, folder, pickFolder, saveToFolder, planParts, buildPart, markSaved, handOver, canPick, fileName, lookInside, restoreSet, verifyFiles, unpackFiles } from '../backup.js';
 import * as drive from '../drive.js';
 import { loadImage, makePhoto } from '../photo.js';
 import { checkToken, findVideos } from '../lookup.js';
@@ -44,17 +44,19 @@ export async function addSamples() {
 const samples = () => list('records').filter(r => r.demo);
 
 /* ---- more ---- */
-/* Shown while the app has no Google sign-in id yet, so nobody looks for a button that is not there. */
-const driveSoon = () => `<div class="row" style="gap:14px;min-height:44px">${ic('cloud', 24)}<div class="col grow"><span class="b">Google Drive</span><span class="mut sm">Not ready yet. Use a backup file for now.</span></div></div>`;
 export async function more() {
+  drive.warm(); // Google's window only opens straight from a tap, so its script has to be here already
   const h = await health(), s = samples().length;
   const line = { temporary: 'This browser is not saving anything', pending: `${plural(h.pend, 'photo')} still to bring back`, backup: `${plural(h.un, 'record is', 'records are')} not backed up yet`, meta: 'Crates or moods changed since your last backup', pack: 'This phone is low on space', split: 'Your collection is ready to be split', good: h.recs ? 'All good' : 'Nothing to look after yet' }[h.advice];
   return {
     keep: true,
     html: `<main class="page" style="gap:10px">${head('More', false, `<span class="mut sm">Version ${VERSION}</span>`)}<div class="card" style="gap:12px"><div class="col"><span class="b lg">Back up your collection</span><span class="mut sm">${h.last ? 'Last backup: ' + ago(h.last) : 'No backup yet. A copy keeps your records safe if you lose this phone.'}</span></div>
-    ${drive.available() ? goBtn(S.set.drive ? 'Back up to Google Drive' : 'Connect Google Drive', '/backup', '', 'cloud') + goBtn('Save a backup file', '/backup', 'ghost', 'file') : goBtn('Save a backup file', '/backup', '', 'file') + driveSoon()}${goBtn('Restore from a backup', '/restore', 'ghost', 'box')}</div><button type="button" class="card h" style="align-items:center;margin-bottom:6px" data-go="/health"><span class="${h.advice === 'good' ? 'ok' : 'warn'}">${ic('heart', 28)}</span><span class="col grow"><span class="b lg">Collection health</span><span class="mut sm">${line}</span></span>${ic('next', 18)}</button>
+    ${drive.available() ? btn('Back up with Google', 'dr', '', 'cloud') + goBtn('Save a backup file', '/backup', 'ghost', 'file') : btn('Back up now', 'bk', '', 'file')}${goBtn('Restore from a backup', '/restore', 'ghost', 'box')}</div><button type="button" class="card h" style="align-items:center;margin-bottom:6px" data-go="/health"><span class="${h.advice === 'good' ? 'ok' : 'warn'}">${ic('heart', 28)}</span><span class="col grow"><span class="b lg">Collection health</span><span class="mut sm">${line}</span></span>${ic('next', 18)}</button>
     <div>${li('split', 'Shelves', S.shelves.size ? plural(S.shelves.size, 'shelf', 'shelves') : 'Split or pack away', 'data-go="/shelves"')}${li('search', 'Autofill', S.set.discogs ? 'Using Discogs' : 'Using MusicBrainz. Discogs knows more vinyl', 'data-go="/autofill"')}${li('mood', 'Moods and stickers', plural(moods().length, 'mood'), 'data-go="/moods"')}${installed() ? '' : li('plus', 'Add Crate to your Home Screen', 'Opens like an app, and keeps your records safer', 'data-a="inst"')}${s ? li('trash', 'Remove the sample records', `${plural(s, 'made-up record')}`, 'data-a="demo"', '') : ''}${li('info', 'About Crate', 'Version ' + VERSION, 'data-go="/about"')}</div></main>${tabs('More')}`,
     acts: {
+      /* after the first time nobody needs the steps again, so this goes straight to saving */
+      dr: async b => { b.disabled = true; try { await driveNow(); if (here() === '/more') await keepPlace(render); } finally { b.disabled = false; } },
+      bk: async () => { if (S.set.lastBackup && real().length) await quick(); else await go('/backup'); },
       demo: async () => { if (!await ask('Remove the sample records?', 'Only the made-up ones go, along with the sample crate. Your own records stay.', 'Remove them')) return; await deleteRecords(samples().map(r => r.id)); if (S.crates.get('demo-crate')) { const c = S.crates.get('demo-crate'); if (!c.items.length) await deleteThing('crates', c.id); else { delete c.demo; await saveThing('crates', c); } } render(); toast('Removed'); },
       inst: () => { if (prompt) { prompt.prompt(); prompt = null; return; } openSheet(`${sheetHead('Add to your Home Screen')}<ol class="lg" style="margin:0;padding-left:22px;line-height:1.7">${iOS ? '<li>Tap the Share button in Safari.</li><li>Scroll and tap <b>Add to Home Screen</b>.</li><li>Open Crate from its icon.</li>' : '<li>Open your browser menu.</li><li>Tap <b>Install app</b> or <b>Add to Home screen</b>.</li>'}</ol>${iOS && real().length ? '<p class="card" style="background:var(--sf2)">The Home Screen app starts with an empty shelf. Save a backup file here first, then restore it there.</p>' : ''}${btn('Got it', 'k')}`, { k: closeSheet }); }
     }
@@ -84,54 +86,102 @@ export function autofill() {
 let part = null; // {parts, i, built}
 /* Short numbered steps. Open for someone who has never done it, folded away after that. */
 const steps = (title, open, xs) => `<details class="steps" ${open ? 'open' : ''}><summary>${title}</summary><ol>${xs.map(x => `<li><span>${x}</span></li>`).join('')}</ol></details>`;
-const FILE_STEPS = iOS ? ['Tap <b>Save a backup file</b> below and wait until it is ready.', 'Tap <b>Save it</b>, then choose <b>Save to Files</b>.', 'Pick <b>iCloud Drive</b> and tap <b>Save</b>. Now you have a copy even if you lose this phone.']
-  : ['Tap <b>Save a backup file</b> below and wait until it is ready.', 'Tap <b>Save it</b>. The file goes to your <b>Downloads</b>.', 'Open Downloads, tap <b>Share</b> on the file and send it to your Google Drive, email or computer. Now you have a copy even if you lose this phone.'];
-const DRIVE_STEPS = ['Tap <b>Connect Google Drive</b> below.', 'Choose your Google account.', 'Allow Crate to save its backup. It can only see files it made itself.', 'Keep Crate open until it says everything is backed up.'];
-export function backup() {
+const FILE_STEPS = iOS ? ['Tap <b>Back up now</b>.', 'Choose <b>Save to Files</b>.', 'Pick <b>iCloud Drive</b>, then tap <b>Save</b>.'] : canPick ? ['Tap <b>Save a copy</b>.', 'Open the menu at the top left, choose <b>Drive</b>, then <b>Save</b>.'] : ['Tap <b>Back up now</b>. The file goes to your <b>Downloads</b>.', 'Move a copy off this phone, for example to Google Drive or your computer.'];
+const DRIVE_STEPS = ['Tap <b>Back up with Google</b>.', 'Choose your Google account and allow access. Crate can only see files it made itself.', 'That is all. Crate now saves new changes by itself while it is open.'];
+export async function backup() {
+  const fold = await folder();
   const n = real().length, un = unsaved().length, on = !!S.set.drive, run = drive.running(), pk = real().filter(r => r.photo && r.loc !== 'here').length;
   const prog = () => { const p = drive.running(); return p ? `${bar(p.of ? p.done / p.of * 100 : 3, '#ff7f50')}<span class="sm num">${p.of ? `${fmt(p.done)} of ${fmt(p.of)} photos ${p.what === 'backup' ? 'saved' : 'back'}. Keep Crate open.` : 'Checking your Drive…'}</span>` : ''; };
   const onDrive = () => { const x = $('#dr'); if (!x) return; if (drive.running()) x.innerHTML = prog(); else render(); };
-  const fileCard = () => part?.built ? `<span class="ok b">${part.parts.length > 1 ? `Part ${part.i + 1} of ${part.parts.length} is ready` : 'Your backup file is ready'}, ${bytes(part.built.blob.size)}</span>${btn(part.parts.length > 1 ? `Save part ${part.i + 1}` : 'Save it', 'give')}<span class="mut sm">${iOS ? 'Tap Save it, choose Save to Files, then pick iCloud Drive.' : 'It goes to your Downloads. Move a copy off this phone, such as to your computer or Drive.'}</span>`
-    : `<span class="mut sm">One file with your records, photos, moods and crates. Big collections are saved in parts so each file stays easy to move.</span>${steps('How to do it', !S.set.lastBackup && !on, FILE_STEPS)}${pk ? `<span class="mut sm">${plural(pk, 'packed or waiting photo is', 'packed or waiting photos are')} not on this phone, so only the small covers go in. Keep the older backup that has them.</span>` : ''}<div id="pg" class="col" style="gap:8px"></div>${btn('Save a backup file', 'file', on ? 'ghost' : '', '', n ? '' : 'disabled')}`;
+  const lost = pk ? `<span class="mut sm">${plural(pk, 'packed or waiting photo is', 'packed or waiting photos are')} not on this phone, so only the small covers go in. Keep the older backup that has them.</span>` : '', none = n ? '' : 'disabled';
+  const top = (icon, t, sub) => `<div class="row">${ic(icon, 28)}<div class="col grow"><span class="b lg">${t}</span><span class="mut sm">${sub}</span></div></div>`, pg = '<div id="pg" class="col" style="gap:8px"></div>', first = !S.set.lastBackup && !drive.available();
+  const ready = () => `<span class="ok b">${part.parts.length > 1 ? `Part ${part.i + 1} of ${part.parts.length} is ready` : 'Your backup is ready'}, ${bytes(part.built.blob.size)}</span>${btn(part.parts.length > 1 ? `Save part ${part.i + 1}` : 'Save it', 'give')}<span class="mut sm">${iOS ? 'Choose Save to Files, then iCloud Drive.' : canPick ? 'Choose Drive in the menu, then Save.' : 'It goes to your Downloads.'}</span>`;
+  const card = x => `<div class="card" style="gap:14px">${x}</div>`;
+  /* iPhone and older Android: a file, one tap each time. Newer Android: a folder it fills by itself, and a copy elsewhere now and then. */
+  const fileCard = () => canFolder ? card(top('file', 'Save on this phone by itself', fold ? `In your folder ${esc(fold.name)}` : 'Choose a folder once, Crate does the rest') + lost + (part ? '' : pg) + (fold ? btn('Back up now', 'file', '', '', none) + '<span class="mut sm">Crate also saves here by itself once a day when something changed, and keeps the newest three.</span>' + btn('Change folder', 'fold', 'none s') : btn('Choose a folder', 'fold', '', '', none) + '<span class="mut sm">Make a new one, for example Crate inside Documents.</span>'))
+    + card(top('cloud', 'Keep a copy off this phone', 'In case you lose it') + (part?.built ? ready() : steps('How to do it', false, FILE_STEPS) + (part ? pg : '') + btn('Save a copy', 'copy', 'ghost', '', none)))
+    : card(top('file', iOS ? 'Save to iCloud Drive' : 'Save a backup file', iOS ? 'So it is safe even if you lose this phone' : 'Everything in one file') + (part?.built ? ready() : steps('How to do it', first, FILE_STEPS) + lost + pg + btn('Back up now', 'file', drive.available() ? 'ghost' : '', '', none)));
   drive.warm();
   return {
     html: `<main class="page">${head('Backup', true)}<div class="card l" style="gap:4px"><span class="big">${n ? un ? `${plural(un, 'record')} not backed up` : 'Everything is backed up' : 'No records yet'}</span><span>Last backup: ${ago(S.set.lastBackup)}</span></div>
-    ${drive.available() ? `<div class="card" style="gap:14px"><div class="row">${ic('cloud', 28)}<div class="col grow"><span class="b lg">Google Drive</span><span class="${on ? 'ok' : 'mut'} sm">${on ? drive.signedIn() ? 'Connected' : 'Connected, sign in to continue' : 'In your own Drive, free'}</span></div></div>${on ? '' : steps('How to do it', !S.set.lastBackup, DRIVE_STEPS)}<div id="dr" class="col" style="gap:8px">${prog()}</div><span class="mut sm">Saves only what is new, while the app is open. Google may sometimes ask you to sign in again.</span>${btn(on ? un ? `Back up ${plural(un, 'new record')}` : 'Back up now' : 'Connect Google Drive', 'drive', '', '', run ? 'disabled' : '')}${on ? btn('Disconnect', 'off', 'none s') : ''}</div>` : `<div class="card">${driveSoon()}</div>`}
-    <div class="card" style="gap:14px"><div class="row">${ic('file', 28)}<div class="col grow"><span class="b lg">Backup file</span><span class="mut sm">No account needed</span></div></div>${fileCard()}</div>${li('box', 'Restore from a backup', 'Bring everything back to this phone', 'data-go="/restore"')}</main>`,
+    ${drive.available() ? `<div class="card" style="gap:14px"><div class="row">${ic('cloud', 28)}<div class="col grow"><span class="b lg">Google Drive</span><span class="${on ? 'ok' : 'mut'} sm">${on ? drive.signedIn() ? 'Connected' : 'Connected, sign in to continue' : 'Free with any Google account. No Drive app needed.'}</span></div></div>${on ? '' : steps('How to do it', !S.set.lastBackup, DRIVE_STEPS)}<div id="dr" class="col" style="gap:8px">${prog()}</div>${on ? '<span class="mut sm">Saves by itself while Crate is open. Google may ask for one tap to carry on, about once an hour.</span>' : ''}${btn(on ? un ? `Back up ${plural(un, 'new record')}` : 'Back up now' : 'Back up with Google', 'drive', '', '', run ? 'disabled' : '')}${on ? btn('Disconnect', 'off', 'none s') : ''}</div>` : ''}
+    ${fileCard()}${li('box', 'Restore from a backup', 'Bring everything back to this phone', 'data-go="/restore"')}${backupList()}</main>`,
     after: () => addEventListener('crate-drive', onDrive), leave: () => { removeEventListener('crate-drive', onDrive); if (here() !== '/backup') part = null; },
     acts: {
       drive: () => driveNow(), off: async () => { if (await ask('Disconnect Google Drive?', 'The backup already in your Drive stays there.', 'Disconnect')) { await drive.disconnect(); render(); } },
-      file: async b => { if (PREVIEW) return toast('This look-around copy cannot save files. The real app can.'); b.disabled = true; try { await build(0); } finally { b.disabled = false; } },
-      give: async () => { const { built, i, parts } = part; if (!await handOver(built.name, built.blob)) return toast('Not saved yet. Tap Save when you are ready.'); const last = i === parts.length - 1; await markSaved(built.saved, built.metaAt, last); if (last) { part = null; await keepPlace(render); toast('Backup saved'); } else await build(i + 1); }
+      file: async b => { if (PREVIEW) return toast('This look-around copy cannot save files. The real app can.'); b.disabled = true; try { await makeFile(); } finally { b.disabled = false; } },
+      copy: async b => { b.disabled = true; try { await makeFile(true); } finally { b.disabled = false; } },
+      fold: async () => { if (await pickFolder()) await makeFile(); },
+      give: () => give()
     }
   };
 }
+const when = ts => { const d = new Date(ts), day = x => new Date(x).setHours(0, 0, 0, 0), n = Math.round((day(Date.now()) - day(ts)) / 864e5); return `${n === 0 ? 'Today' : n === 1 ? 'Yesterday' : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}, ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`; };
+function backupList() {
+  const all = S.set.backups || []; if (!all.length) return '';
+  const row = (b, i) => `<div class="col" style="padding:12px 0;border-bottom:1px solid var(--line);gap:2px"><span class="row" style="gap:10px"><span class="b grow">${when(b.at)}</span><span class="num">${plural(b.n, 'record')}</span></span><span class="mut xs" style="overflow-wrap:anywhere">${i ? '' : '<span class="ok b">Newest</span>, '}${esc(fileName(b).replace(/-part-1-of-\d+/, ''))}${b.of > 1 ? `, in ${b.of} parts` : ''}</span></div>`;
+  return `<div><h2>Your backups</h2><p class="mut sm" style="margin:4px 0 2px">${real().some(r => r.photo && r.loc === 'away') ? 'Each one holds your whole collection. Keep an older one too: it has the sharp photos of the records you packed away.' : 'Each one holds your whole collection, so you only ever need the newest.'}</p>${all.slice(0, 3).map(row).join('')}${all.length > 3 ? `<details class="steps"><summary>${plural(all.length - 3, 'older backup')}</summary>${all.slice(3).map((b, i) => row(b, i + 3)).join('')}</details>` : ''}</div>`;
+}
+async function give() {
+  const { built, i, parts } = part; if (!await handOver(built.name, built.blob)) return toast('Not saved yet. Tap Save it when you are ready.');
+  const last = i === parts.length - 1; await markSaved(built.saved, built.metaAt, last, { at: part.set, n: part.total, of: parts.length }); if (last) { part = null; await keepPlace(render); toast('Backup saved'); } else { await build(i + 1); await giveNow(); }
+}
+/* A phone opens its save screen only soon after a tap. If packing took longer than that, the Save it button is there instead. */
+const giveNow = async () => { if (part?.built && here() === '/backup' && navigator.userActivation?.isActive) await give(); };
+const makeFile = async copy => { if (PREVIEW) return toast('This look-around copy cannot save files. The real app can.'); 
+  if (!copy && await folder()) { try { if (await busy(() => saveToFolder(true, tick('Packing')))) toast('Backup saved'); } catch (e) { fail(e.name === 'NotFoundError' ? new Error('That folder is gone. Choose another one.') : e); } if (here() === '/backup') await keepPlace(render); return; }
+  await build(0); await giveNow(); };
+/* from a tap anywhere in the app straight to saving */
+const quick = async () => { await go('/backup'); await makeFile(); };
 const keepPlace = async f => { const y = view().scrollTop; await f(); view().scrollTop = y; };
 async function build(i) {
-  const parts = i ? part.parts : planParts(); const mine = part = { parts, i, built: null }; if (i) await keepPlace(render);
-  const built = await busy(() => buildPart(parts[i], i, parts.length, tick('Packing'))); if (part === mine) { part.built = built; await keepPlace(render); }
+  const parts = i ? part.parts : planParts(); const mine = part = { parts, i, built: null, set: i ? part.set : Date.now(), total: i ? part.total : real().length }; if (i) await keepPlace(render);
+  const built = await busy(() => buildPart(parts[i], i, parts.length, tick('Packing'), mine.set, mine.total)); if (part === mine) { part.built = built; await keepPlace(render); }
 }
 async function driveNow() {
   await drive.signIn();
   if (!S.set.drive) { const p = await drive.peek(); if (p) return offer(p); }
   await busy(() => drive.backup()); toast('Everything is backed up'); drive.fetchPending().catch(fail);
 }
+let looked = null; // {sets, unread, on}: backup files chosen, before anything is restored
 let found = null; const offer = p => { found = p; return here() === '/restore' ? render() : go('/restore'); };
 export function restore() {
-  const f = found; drive.warm();
+  const f = found, k = looked; drive.warm(); if (k) return chosen(k);
   const onDrive = () => { const p = drive.running(), x = $('#pg'); if (p?.of && x) x.innerHTML = `${bar(p.done / p.of * 100, '#ff7f50')}<span class="mut sm num">${fmt(p.done)} of ${fmt(p.of)} photos back</span>`; };
   return {
     html: `<main class="page foot2">${head('Restore', true)}<h1 style="margin-top:6px">Bring your collection back</h1><p class="mut lg">${f ? real().length ? 'This Drive already has a Crate backup. It will be joined with the records on this phone, and nothing here is lost.' : 'This phone has no records saved, but your backup does.' : 'Choose where your backup is. Records already on this phone stay, and the newest edit of each one is kept.'}</p>
-    ${f ? `<div class="card h" style="align-items:center">${ic('cloud', 28)}<div class="col grow"><span class="b lg">${plural(f.count, 'record')}</span><span class="mut sm">Google Drive, ${ago(f.made)}</span></div></div>` : ''}${f ? '' : `${drive.available() ? `<div class="card">${steps('From Google Drive', true, ['Tap <b>Restore from Google Drive</b> below.', 'Choose the same Google account you backed up with.', 'Tap <b>Restore my collection</b> and keep Crate open until the photos are in.'])}</div>` : ''}<div class="card">${steps('From a backup file', !drive.available(), ['Tap <b>Use a backup file</b> below.', `Find the file${iOS ? ', usually in <b>iCloud Drive</b>' : ', usually in <b>Downloads</b> or your Drive'}. Its name starts with <b>crate-backup</b>.`, 'If your backup came in parts, choose all of them.', 'Tap the file to open it. Your records come back to the shelf.'])}</div>${installed() ? '' : '<p class="mut">Moving to a new phone? Add Crate to your Home Screen first, then restore from there.</p>'}`}<div id="pg" class="col" style="gap:8px"></div></main>
-    <div class="foot">${f ? btn('Restore my collection', 'yes') : drive.available() ? btn('Restore from Google Drive', 'drive', '', 'cloud') : ''}${btn('Use a backup file', 'file', drive.available() ? 'ghost' : '', 'file')}${!S.set.started ? btn('Start a new shelf', 'new', 'none') : ''}</div>`,
-    after: () => addEventListener('crate-drive', onDrive), leave: () => { removeEventListener('crate-drive', onDrive); if (here() !== '/restore') found = null; },
+    ${f ? `<div class="card h" style="align-items:center">${ic('cloud', 28)}<div class="col grow"><span class="b lg">${plural(f.count, 'record')}</span><span class="mut sm">Google Drive, ${ago(f.made)}</span></div></div>` : ''}${f ? '' : `${drive.available() ? `<div class="card">${steps('From Google Drive', true, ['Tap <b>Restore from Google Drive</b> below.', 'Choose the same Google account you backed up with.', 'Tap <b>Restore my collection</b> and keep Crate open until the photos are in.'])}</div>` : ''}<div class="card">${steps(drive.available() ? 'From a backup file' : 'How to do it', !drive.available(), ['Tap <b>Choose my backup</b> below.', `Open ${iOS ? '<b>iCloud Drive</b>' : 'the folder you chose, <b>Drive</b>'}, or wherever you saved it.`, 'Tap <b>Select</b> and choose your <b>crate-backup</b> files. Not sure which? Choose them all, and Crate finds the newest.'])}</div>${installed() ? '' : '<p class="mut">Moving to a new phone? Add Crate to your Home Screen first, then restore from there.</p>'}`}<div id="pg" class="col" style="gap:8px"></div></main>
+    <div class="foot">${f ? btn('Restore my collection', 'yes') : drive.available() ? btn('Restore from Google Drive', 'drive', '', 'cloud') : ''}${btn(drive.available() ? 'Use a backup file' : 'Choose my backup', 'file', drive.available() ? 'ghost' : '', 'file')}${!S.set.started ? btn('Start a new shelf', 'new', 'none') : ''}</div>`,
+    after: () => addEventListener('crate-drive', onDrive), leave: () => { removeEventListener('crate-drive', onDrive); if (here() !== '/restore') found = looked = null; },
     acts: {
       new: async () => { await start(); go('/', true); },
       drive: async () => { await drive.signIn(); const had = S.set.drive; if (had) await setting({ drive: null }); const p = await drive.peek(); if (!p) return toast('There is no Crate backup in this Google Drive yet.'); offer(p); },
       yes: async b => { b.disabled = true; await drive.adopt(f); toast(`${plural(f.count, 'record')} back. Photos are coming in.`); const bad = await busy(() => drive.fetchPending()); await go('/', true); toast(bad ? `${plural(bad, 'photo')} could not be found in the backup.` : 'Your collection is back'); },
       file: async b => {
         const files = await pick(true); if (!files.length) return; b.disabled = true;
-        try { const r = await busy(() => restoreFiles(files, tick('Bringing back'))); await go('/', true); toast(r.missing > 0 ? `${plural(r.count, 'record')} back. ${plural(r.missing, 'part')} of this backup still missing: restore it too.` : r.bad ? `${plural(r.count, 'record')} back, but ${plural(r.bad, 'photo')} were damaged.` : `${plural(r.count, 'record')} back on your shelf`); } finally { b.disabled = false; $('#pg') && ($('#pg').innerHTML = ''); }
+        try { looked = { ...await busy(() => lookInside(files)), on: 0 }; await render(); } finally { b.disabled = false; }
+      }
+    }
+  };
+}
+
+/* The chosen files, newest picked already. Nothing changes until the button is tapped. */
+function chosen(k) {
+  const s = k.sets[k.on], more = k.sets.length > 1;
+  return {
+    html: `<main class="page foot2">${head('Restore', true)}<h1 style="margin-top:6px">${more ? k.on ? 'An older backup' : 'Found your newest backup' : 'Found your backup'}</h1>
+    <div class="card l" style="gap:4px"><span class="big">${when(s.at)}</span><span>${plural(s.n, 'record')}</span></div>
+    ${s.missing > 0 ? `<p class="card o">This backup came in ${s.of} parts and ${s.missing} ${s.missing === 1 ? 'is' : 'are'} not here yet. Choose all ${s.of} together to get everything back.</p>` : ''}
+    ${k.unread.length ? `<p class="warn">Could not read ${k.unread.map(esc).join(', ')}. It may be damaged or not a Crate backup.</p>` : ''}
+    <p class="mut">Records already on this phone stay, and the newest edit of each one is kept.</p>
+    ${more ? `<details class="steps" ${k.on ? 'open' : ''}><summary>Use a different one</summary>${k.sets.map((x, i) => li(i === k.on ? 'check' : 'file', when(x.at), `${plural(x.n, 'record')}${i ? '' : ', newest'}`, `data-a="set" data-v="${i}" aria-pressed="${i === k.on}"`, '')).join('')}</details>` : ''}<div id="pg" class="col" style="gap:8px"></div></main>
+    <div class="foot">${btn('Bring it back', 'go')}${btn('Choose other files', 'again', 'ghost')}</div>`,
+    leave: () => { if (here() !== '/restore') looked = null; }, back: () => { looked = null; render(); },
+    acts: {
+      set: b => { k.on = +b.dataset.v; render(); }, again: () => { looked = null; render(); },
+      go: async b => {
+        b.disabled = true;
+        try { const r = await busy(() => restoreSet(s, k.sets.filter(x => x !== s), tick('Bringing back'))); looked = null; await go('/', true); toast(r.missing > 0 ? `${plural(r.count, 'record')} back. ${plural(r.missing, 'part')} of this backup still missing: restore it too.` : r.bad ? `${plural(r.count, 'record')} back, but ${plural(r.bad, 'photo')} were damaged.` : `${plural(r.count, 'record')} back on your shelf`); } finally { b.disabled = false; $('#pg') && ($('#pg').innerHTML = ''); }
       }
     }
   };
@@ -225,8 +275,21 @@ export function pack({ id }) {
 }
 
 /* ---- in the background ---- */
-export function boot() {
-  let t; addEventListener('crate-change', () => { clearTimeout(t); t = setTimeout(() => { if (S.set.drive && drive.signedIn() && !drive.running() && (unsaved().length || S.set.meta > (S.set.metaBk || 0))) drive.backup().catch(e => { if (!e.signin) fail(e); }); }, 20000); });
-  const un = unsaved().length, day = 864e5;
-  if (un && Date.now() - (S.set.nag || 0) > day && (un >= 20 || Date.now() - (S.set.lastBackup || S.set.started) > 14 * day)) { setting({ nag: Date.now() }); setTimeout(() => toast(`${plural(un, 'record is', 'records are')} not backed up.`, 'Back up', () => go('/backup')), 1500); }
+export async function boot() {
+  let t, asked = 0; const day = 864e5, due = () => real().length > 0 && (unsaved().length || S.set.meta > (S.set.metaBk || 0));
+  const auto = async () => {
+    if (document.hidden || PREVIEW || !due()) return;
+    if (S.set.drive && drive.available()) {
+      if (drive.running()) return; if (drive.signedIn()) return drive.backup().catch(e => { if (!e.signin) fail(e); });
+      if (Date.now() - asked < 36e5) return; asked = Date.now(); drive.warm(); return toast('New changes to back up', 'Back up', () => driveNow().catch(fail));
+    }
+    const f = await folder(), un = unsaved().length, fresh = Date.now() - (S.set.lastBackup || 0) < day;
+    if (f?.ok && !fresh) try { if (await saveToFolder()) { if (here() === '/backup' && !part) await keepPlace(render); return; } } catch (e) { console.error(e); } // could not write there: ask instead
+    /* a reminder once a day, or sooner after a big session of adding records */
+    if (fresh && un < 10 || Date.now() - (S.set.nag || 0) < (un < 10 ? day : 36e5)) return;
+    await setting({ nag: Date.now() }); toast(un ? `${plural(un, 'new record')} to back up` : 'New changes to back up', 'Back up', () => (S.set.lastBackup ? quick() : go('/backup')).catch(fail));
+  };
+  const soon = ms => { clearTimeout(t); t = setTimeout(auto, ms); };
+  addEventListener('crate-change', () => soon(10000)); document.addEventListener('visibilitychange', () => { if (!document.hidden) soon(2000); });
+  await drive.wake(); soon(2500);
 }

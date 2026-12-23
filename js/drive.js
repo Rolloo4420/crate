@@ -1,5 +1,6 @@
 /* Backup to the user's own Google Drive, in a folder called "Crate backup". The app can only see files it made itself. */
 import { GOOGLE_CLIENT_ID } from './config.js';
+import * as db from './db.js';
 import { S, real, setting, photoBlob, storePicture, putRecords } from './store.js';
 import { snapshot, clean, merge, markSaved } from './backup.js';
 import { loadImage, thumbOf, sha } from './photo.js';
@@ -8,6 +9,9 @@ import { uid } from './ui.js';
 const API = 'https://www.googleapis.com/drive/v3/files', UP = 'https://www.googleapis.com/upload/drive/v3/files', SCOPE = 'https://www.googleapis.com/auth/drive.file';
 export const available = () => !!GOOGLE_CLIENT_ID;
 let tok = null, folder = null, files = null, busy = null;
+/* Google's pass lasts about an hour. It is kept on this phone for that hour, so closing and opening Crate does not ask again. */
+export async function wake() { if (!available() || !S.set.drive) return; const t = await db.get('kv', 'pass').catch(() => null); if (t?.until > Date.now() + 30000) tok ||= t; }
+const drop = () => { tok = null; db.del('kv', 'pass').catch(() => { }); };
 export const signedIn = () => !!tok && tok.until > Date.now() + 30000;
 export const running = () => busy;
 const say = p => { busy = p; window.dispatchEvent(new CustomEvent('crate-drive', { detail: p })); };
@@ -18,19 +22,22 @@ export const warm = () => available() && loadGIS().catch(() => { });
 export async function signIn() {
   if (signedIn()) return; await loadGIS();
   tok = await new Promise((ok, no) => google.accounts.oauth2.initTokenClient({
-    client_id: GOOGLE_CLIENT_ID, scope: SCOPE,
+    client_id: GOOGLE_CLIENT_ID, scope: SCOPE, ...(S.set.drive && S.set.gmail ? { login_hint: S.set.gmail } : {}),
     callback: r => r.access_token && google.accounts.oauth2.hasGrantedAllScopes(r, SCOPE) ? ok({ t: r.access_token, until: Date.now() + r.expires_in * 1000 }) : no(new Error('Google Drive access was not allowed.')),
     error_callback: e => no(new Error(e.type === 'popup_failed_to_open' ? 'The Google window was blocked. Allow pop-ups for Crate and try again.' : 'Google sign-in was closed.'))
   }).requestAccessToken({ prompt: S.set.drive ? '' : 'consent' }));
+  await db.put('kv', 'pass', tok).catch(() => { });
+  /* remembered on this phone only, so the next sign-in goes straight to the right account */
+  try { const m = (await (await call('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)', {}, 0)).json()).user?.emailAddress; if (m) await setting({ gmail: m }); } catch { if (!tok) throw new Error('Google sign-in did not work. Try again.'); }
 }
-export async function disconnect() { tok = folder = files = null; await setting({ drive: null }); }
+export async function disconnect() { drop(); folder = files = null; await setting({ drive: null, gmail: null }); }
 
 async function call(url, opt = {}, tries = 4) {
   if (!signedIn()) throw Object.assign(new Error('Google needs you to sign in again.'), { signin: true });
   for (let i = 0; ; i++) {
     let r; try { r = await fetch(url, { ...opt, headers: { ...opt.headers, Authorization: 'Bearer ' + tok.t } }); } catch { if (i >= tries) throw new Error('The connection dropped. What was already saved stays saved.'); }
     if (r?.ok) return r;
-    if (r?.status === 401) { tok = null; throw Object.assign(new Error('Google needs you to sign in again.'), { signin: true }); }
+    if (r?.status === 401) { drop(); throw Object.assign(new Error('Google needs you to sign in again.'), { signin: true }); }
     const why = r ? await r.text() : ''; if (/storageQuotaExceeded/.test(why)) throw new Error('Your Google Drive is full. Free some space there, or save a backup file.');
     if (r && r.status !== 429 && r.status < 500 && !/rateLimit/i.test(why)) throw Object.assign(new Error('Google Drive refused a file.'), { status: r.status });
     if (i >= tries) throw new Error('Google Drive is not answering. Try again later.');
