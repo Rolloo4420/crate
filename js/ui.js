@@ -56,7 +56,7 @@ let tt;
 export function toast(msg, action, fn) {
   const el = $('#toast'); el.innerHTML = `<span>${esc(msg)}</span>${action ? `<button type="button">${esc(action)}</button>` : ''}`;
   if (action) $('button', el).onclick = () => { el.classList.remove('on'); fn(); };
-  el.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('on'), action ? 7000 : 3200);
+  el.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('on'), action ? 20000 : 3200);
 }
 
 /* bottom sheet, tied to the phone's back button */

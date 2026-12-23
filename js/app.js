@@ -75,7 +75,9 @@ export function fail(x) {
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !once) { once = true; location.reload(); } });
     navigator.serviceWorker.register('sw.js').then(r => {
       const offer = w => toast('A new version of Crate is ready.', 'Update', () => w.postMessage('go'));
-      if (r.waiting && had) offer(r.waiting);
+      /* just opened, so nothing is in progress: take a waiting version straight away */
+      if (r.waiting && had) { if (here() === '/' && !sheetState.acts) r.waiting.postMessage('go'); else offer(r.waiting); }
+      let seen = Date.now(); document.addEventListener('visibilitychange', () => { if (document.hidden || Date.now() - seen < 60000) return; seen = Date.now(); if (r.waiting) offer(r.waiting); else r.update().catch(() => { }); });
       r.addEventListener('updatefound', () => { const w = r.installing; w?.addEventListener('statechange', () => w.state === 'installed' && navigator.serviceWorker.controller && offer(w)); });
     }).catch(() => { });
   }

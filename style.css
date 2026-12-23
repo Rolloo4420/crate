@@ -6,9 +6,17 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{background:var(--bg);-webkit-text-size-adjust:100%;height:100%;overflow:hidden}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.35 Inter,system-ui,sans-serif;overscroll-behavior:none;height:100%;overflow:hidden}
-#shell{position:fixed;left:0;top:0;width:100%;height:100dvh;display:flex;flex-direction:column;align-items:center;background:var(--bg)}
+#shell,.veil{height:100dvh}
+#shell{position:fixed;left:0;top:0;width:100%;display:flex;flex-direction:column;align-items:center;background:var(--bg)}
 /* On the Home Screen there are no browser bars, and iPhone reports the other heights too short there */
-@media (display-mode:standalone){#shell,.veil{height:var(--h,100vh)!important}}
+/* iPhone gives a Home Screen app a window shorter than the screen, by the clock's height, for as long as the page itself is
+   no taller than that window, and paints nothing below it (WebKit bug 301108). So the page is made as tall as the screen,
+   and the app only ever fills the window: never taller, or its bottom bar gets cut. */
+@media (display-mode:standalone){
+html{height:auto;overflow:visible;min-height:min(100lvh,calc(100% + env(safe-area-inset-top)))}
+body{height:auto;overflow:visible}
+#shell,.veil{height:auto;bottom:0}
+}
 #shell::before{content:"";position:absolute;z-index:3;left:0;top:0;width:100%;height:env(safe-area-inset-top);background:var(--bg);opacity:0;transition:opacity .15s;pointer-events:none}
 #shell.under::before{opacity:.94}
 h1,h2,p{margin:0;overflow-wrap:anywhere}
@@ -166,7 +174,7 @@ input[type=date].in{display:block;text-align:left;min-width:0}
 .rng input::-webkit-slider-thumb{appearance:none;pointer-events:auto;width:28px;height:28px;border-radius:50%;background:var(--ink);border:0}
 .rng input::-moz-range-thumb{pointer-events:auto;width:28px;height:28px;border-radius:50%;background:var(--ink);border:0}
 /* sheet, toast */
-.veil{position:fixed;left:0;top:0;width:100%;height:100dvh;background:rgba(12,11,13,.68);z-index:20;display:flex;align-items:flex-end;justify-content:center;animation:fade .15s}
+.veil{position:fixed;left:0;top:0;width:100%;background:rgba(12,11,13,.68);z-index:20;display:flex;align-items:flex-end;justify-content:center;animation:fade .15s}
 .sheet{width:100%;max-width:560px;max-height:88%;overflow:auto;overscroll-behavior:contain;padding:22px 18px var(--bot);display:flex;flex-direction:column;gap:16px;background:var(--sf);border-radius:24px 24px 0 0;animation:up .2s ease-out}
 .sheet h2{font-size:23px}
 @keyframes fade{from{opacity:0}}@keyframes up{from{transform:translateY(40px)}}
