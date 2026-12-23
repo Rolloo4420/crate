@@ -181,6 +181,14 @@ textarea.in{height:auto;min-height:92px;padding:12px 14px;line-height:1.45;resiz
 .rng input{position:absolute;inset:0;width:100%;margin:0;appearance:none;background:none;pointer-events:none;height:32px}
 .rng input::-webkit-slider-thumb{appearance:none;pointer-events:auto;width:28px;height:28px;border-radius:50%;background:var(--ink);border:0}
 .rng input::-moz-range-thumb{pointer-events:auto;width:28px;height:28px;border-radius:50%;background:var(--ink);border:0}
+.steps summary{font-weight:650;min-height:44px;display:flex;align-items:center;cursor:pointer;list-style:none}
+.steps summary::-webkit-details-marker{display:none}
+.steps summary::after{content:"";width:8px;height:8px;margin-left:auto;margin-right:6px;border:solid var(--mut);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.steps[open] summary::after{transform:rotate(225deg)}
+.steps ol{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:12px;counter-reset:s}
+.steps li{display:flex;gap:12px;counter-increment:s;line-height:1.45}
+.steps li::before{content:counter(s);flex:none;width:26px;height:26px;border-radius:50%;background:var(--o);color:var(--k);font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center}
+.steps li span{min-width:0;padding-top:2px}
 /* sheet, toast */
 .veil{position:fixed;left:0;top:0;width:100%;background:rgba(12,11,13,.68);z-index:20;display:flex;align-items:flex-end;justify-content:center;animation:fade .15s}
 .sheet{width:100%;max-width:560px;max-height:88%;overflow:auto;overscroll-behavior:contain;padding:22px 18px var(--bot);display:flex;flex-direction:column;gap:16px;background:var(--sf);border-radius:24px 24px 0 0;animation:up .2s ease-out}
