@@ -246,7 +246,7 @@ textarea.in{height:auto;min-height:92px;padding:12px 14px;line-height:1.45;resiz
 .page p a,.page li a{padding:10px 0;margin:-10px 0;position:relative}
 @media (max-width:374px){.track{gap:8px}.track .dots>:nth-child(n+3){display:none}.track .p{width:22px}.hear{min-width:48px}.hear span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 /* Mix next: slides in from the right and takes the place of the page under the video, with the same margins, colours and shapes */
-.veil.side{align-items:stretch;background:none}
+.veil.side{height:auto;bottom:0;align-items:stretch;background:none}
 .side .sheet{max-height:none;overflow:hidden;border-radius:0;background:var(--bg);padding:calc(var(--top) + 8px) 18px 0;gap:14px;animation:in .22s ease-out;transition:transform .15s}
 .side.under .sheet{padding-top:16px}
 .side .sheet .ib,.side .sheet .seg,.side .sheet .chip:not(.on){background:var(--sf)}
@@ -270,3 +270,11 @@ textarea.in{height:auto;min-height:92px;padding:12px 14px;line-height:1.45;resiz
 .way{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:var(--sf2);border-radius:18px;padding:13px 16px}.way.on{box-shadow:0 0 0 2px var(--o)}
 .wi{width:44px;height:44px;flex:none;border-radius:50%;background:var(--o);color:var(--k);display:flex;align-items:center;justify-content:center}
 .keep{display:flex;align-items:center;gap:12px;min-height:44px;width:100%;text-align:left}.keep .box{width:26px;height:26px;border-radius:8px;flex:none;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 0 0 2px var(--line);color:transparent}.keep.on .box{background:var(--o);color:var(--k);box-shadow:none}
+/* a wrong video: the button under the player, the mark on tracks that share one, and the panel that puts it right */
+.wrong{flex:none;min-height:44px;padding:0 0 0 12px;color:var(--o);font-weight:650;font-size:15px}
+.track .nm{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start}.track .nm .n{flex:none;width:100%;padding:8px 0 0}
+.twin{color:var(--o);font-weight:600;font-size:14px;text-align:left;padding:3px 0 12px;min-height:34px}
+.hear.off{color:var(--mut);font-weight:500;font-size:14px}
+.fixr{display:flex;align-items:center;gap:12px;width:100%;text-align:left;min-height:54px;overflow-wrap:anywhere}
+.fixr .im{width:84px;height:50px;border-radius:10px;flex:none;background:#3b3640 center/cover;display:flex;align-items:center;justify-content:center;color:var(--o)}
+.side .sheet:has(#fixl){overflow:hidden auto;padding-bottom:var(--bot)}

@@ -33,7 +33,7 @@ const row = (from, x, k, use) => `<button type="button" class="mixr" data-a="pic
 /* pick is called with the chosen record and track once the panel has closed. */
 export function mixPanel(rid, tid, pick, player) {
   const r = S.records.get(rid), crate = crateNow(); if (!r) return;
-  let t = r.tracks.find(x => x.id === tid) || r.tracks.find(x => crate?.items.some(i => i.rid === rid && i.marks.includes(x.id))) || r.tracks.find(x => x.bpm) || r.tracks[0] || null, found = [], place, done;
+  let t = r.tracks.find(x => x.id === tid) || r.tracks.find(x => crate?.items.some(i => i.rid === rid && i.marks.includes(x.id))) || r.tracks.find(x => x.bpm) || r.tracks[0] || null, found = [], done;
   let where = crate && S.set.mix?.where !== 'all' ? 'crate' : 'all';
   const body = () => {
     const use = rules(), from = t || {}; found = suggest(rid, t?.id, { use, crate: where === 'crate' ? crate : null });
@@ -50,21 +50,23 @@ export function mixPanel(rid, tid, pick, player) {
     tr: b => { t = r.tracks.find(x => x.id === b.dataset.v); paint(); }, info: async () => { await closeSheet(); go(`/stickers/${rid}/${t.id}`); },
     pick: async b => { const x = found[+b.dataset.v]; pick.now(x.r, x.t); await closeSheet(); return pick.then(x.r, x.t); }
   }, s => {
-    const veil = s.parentElement, video = $('#pl'); veil.classList.add('side'); s.setAttribute('aria-label', 'Mix next');
-    /* in the player the panel starts under the video, which must stay visible while it plays */
-    if (video) {
-      let held = false;
-      place = () => {
-        if ($('#upright')?.offsetHeight) return; // the phone was only tilted: the music plays on
-        const y = Math.round(video.getBoundingClientRect().bottom), room = innerHeight - y >= ROOM;
-        veil.classList.toggle('under', room); veil.style.top = room ? y + 'px' : '';
-        /* no room under the video, for example in a split screen: the panel takes the whole screen and the video waits */
-        if (!room && !held) { held = true; player?.pause(); } else if (room && held) { held = false; player?.resume(); }
-      };
-      place(); addEventListener('resize', place); done = () => { removeEventListener('resize', place); if (held) player?.resume(); };
-    }
-    paint(); swipe(s);
+    s.setAttribute('aria-label', 'Mix next'); done = underVideo(s, player); paint();
   }, () => done?.());
+}
+
+/* Turns a panel into one that slides in from the right. In the player it starts under the video, which must stay visible while it plays.
+   Returns what to do when it closes. */
+export function underVideo(s, player) {
+  const veil = s.parentElement, video = $('#pl'); veil.classList.add('side'); swipe(s); if (!video) return;
+  let held = false;
+  const place = () => {
+    if ($('#upright')?.offsetHeight) return; // the phone was only tilted: the music plays on
+    const y = Math.round(video.getBoundingClientRect().bottom), room = innerHeight - y >= ROOM;
+    veil.classList.toggle('under', room); veil.style.top = room ? y + 'px' : '';
+    /* no room under the video, for example in a split screen: the panel takes the whole screen and the video waits */
+    if (!room && !held) { held = true; player?.pause(); } else if (room && held) { held = false; player?.resume(); }
+  };
+  place(); addEventListener('resize', place); return () => { removeEventListener('resize', place); if (held) player?.resume(); };
 }
 
 /* Swiping the panel to the right closes it. */

@@ -50,7 +50,7 @@ export const allMoods = r => new Set([...r.moods, ...r.tracks.flatMap(t => t.moo
 
 export async function saveRecord(rec, pic) {
   const r = structuredClone(rec); r.updated = Date.now();
-  r.tracks = r.tracks.filter(t => t.title.trim() || t.bpm || t.key || t.link || t.note);
+  r.tracks = r.tracks.filter(t => t.title.trim() || t.bpm || t.key || t.link || t.off || t.note);
   if (!S.records.has(r.id) && S.set.split) r.shelf = await shelfFor(r);
   const ops = [];
   if (pic) {
