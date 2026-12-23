@@ -32,5 +32,6 @@ export default {
  "search2": "<circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"M16.5 16.5L21 21\"/>",
  "down": "<path d=\"M6 9l6 6 6-6\"/>",
  "photo": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><circle cx=\"8.500\" cy=\"10\" r=\"1.500\"/><path d=\"M4 18l6-5 4 3 3-2 4 4\"/>",
+ "note": "<path d=\"M5 4h14v11l-5 5H5zM19 15h-5v5M8.500 9h7M8.500 13h4\"/>",
  "info": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 11v5M12 7.500v.1\"/>"
 };

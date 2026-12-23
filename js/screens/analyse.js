@@ -2,6 +2,7 @@ import { $, esc, ic, btn, head, seg, toast, plural } from '../ui.js';
 import { S, saveRecord, setting } from '../store.js';
 import { cover, stickers, fill } from '../covers.js';
 import { analyse, keyName } from '../listen.js';
+import { withValues } from '../tempo.js';
 import { go, back } from '../app.js';
 
 const LISTEN = 30, LEAST = 12;
@@ -83,7 +84,7 @@ export function listen({ id, tid }) {
       go: start, set: () => { off(); setup(); }, stop: () => { if (on && count >= LEAST * ctx.sampleRate) return finish(); off(); chunks = []; setup(); },
       rpm: b => { D.rpm = b.dataset.v; document.querySelectorAll('.seg button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); },
       bpm: b => { got.bpm = +b.dataset.v; result(); }, key: () => { [got.key, got.key2] = [got.key2, got.key]; result(); },
-      save: async () => { const c = structuredClone(S.records.get(id)), x = c.tracks.find(y => y.id === tid); x.bpm = got.bpm; if (got.key) x.key = got.key; x.at = { rpm: D.rpm, pitch: D.pitch }; await saveRecord(c); toast(`${t.pos} saved`); back('/analyse/' + id); }
+      save: async () => { const c = structuredClone(S.records.get(id)), i = c.tracks.findIndex(y => y.id === tid); c.tracks[i] = withValues(c.tracks[i], { bpm: got.bpm, ...(got.key ? { key: got.key } : {}) }, 'mic', { rpm: D.rpm, pitch: D.pitch }); await saveRecord(c); toast(`${t.pos} saved`); back('/analyse/' + id); }
     }
   };
 }

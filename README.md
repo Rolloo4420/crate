@@ -13,8 +13,11 @@ A phone app for a DJ's vinyl collection. Plain HTML, CSS and JavaScript modules:
 | `js/backup.js`, `js/zip.js`, `js/drive.js` | backup file, merging two copies, Google Drive |
 | `js/photo.js` | shrinks a photo to about 90 KB and a cover to about 12 KB |
 | `js/lookup.js`, `js/player.js`, `js/scan.js` | release lookup, YouTube and SoundCloud players, barcodes |
+| `js/tempo.js` | BPM and key from a rekordbox collection file or GetSongBPM |
 | `js/screens/` | the screens |
 
 Stage 2 (Analyse BPM and key, mix suggestions) is not built yet.
 - `js/listen.js` works out BPM and key from the microphone, on the phone. Measured on 71 GiantSteps tracks; the key is a best guess.
 - Lookup never fills in an unsure match. Bandcamp and Beatport refuse automated reading and no shop lets another web page read it, so Crate opens their search and reads what is pasted back (`js/paste.js`).
+- BPM and key data can come from [GetSongBPM](https://getsongbpm.com), with each user's own key. `credits.html` holds the link back that they require: keep it.
+- Deezer was tried for BPM: it had one for 5 of 25 underground tracks, never a key, and web pages may not read it.

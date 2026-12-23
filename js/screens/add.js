@@ -7,6 +7,8 @@ import { readPaste, siteName } from '../paste.js';
 import { read } from '../scan.js';
 import { stickers as onCover, cover, fill } from '../covers.js';
 import { go, back, render, fail } from '../app.js';
+import { keyName } from '../listen.js';
+import { FROM, source, withValues, hunt } from '../tempo.js';
 
 /* The record being added or edited. New ones survive the app being closed halfway. */
 let N = null, E = null, D = null, picURL = null, pending = null; // N: new one, E: edited one, D: the one on screen. {rec, pic, isNew, at, kind}
@@ -126,7 +128,7 @@ export function rescan({ id }) {
 function mergeTracks(old, found) {
   const left = [...old], take = f => { const i = left.findIndex(f); return i < 0 ? null : left.splice(i, 1)[0]; }, got = found.map(t => [t, take(o => o.title.trim() && norm(o.title).trim() === norm(t.title).trim())]);
   const out = got.map(([t, o]) => { o = o || take(x => x.pos && x.pos.toUpperCase() === t.pos.toUpperCase()); return { ...(o || newTrack(t.pos)), pos: t.pos, title: t.title }; });
-  return [...out, ...left.filter(o => o.title.trim() || o.bpm || o.key || o.link || o.moods.length)];
+  return [...out, ...left.filter(o => o.title.trim() || o.bpm || o.key || o.link || o.note || o.moods.length)];
 }
 let findFor = null;
 export function find() { findFor = null; return use(N) ? findScreen(true) : null; }
@@ -181,7 +183,7 @@ const nextPos = (rec, side) => side + (Math.max(0, ...rec.tracks.filter(t => sid
 function detailsScreen(isNew) {
   const r = D.rec, sideHTML = ([k, ts], i) => `<div class="row"><h2 class="grow">${k ? 'Side ' + esc(k) : 'Tracks'}</h2>${i === 0 ? '<span class="mut sm center" style="width:70px">BPM</span>' : ''}</div>${ts.map(t => `<div class="row" style="gap:8px" data-t="${esc(t.id)}"><input class="in" data-f="pos" aria-label="Position" value="${esc(t.pos)}" maxlength="6" style="width:50px;padding:0 4px;text-align:center;border-color:transparent;color:var(--mut)" autocapitalize="characters"><input class="in grow" data-f="title" aria-label="${esc(t.pos)} title" placeholder="Track name" value="${esc(t.title)}" autocomplete="off"><input class="in bpm num" data-f="bpm" aria-label="${esc(t.pos)} BPM" inputmode="decimal" placeholder="BPM" value="${t.bpm || ''}"></div>`).join('')}<button type="button" class="link sm" style="margin:-8px 0" data-a="track" data-v="${esc(k)}">${ic('plus', 18)}Add a track${k ? ' to side ' + esc(k) : ''}</button>`;
   const more = r.label || r.cat || r.year || r.genre || r.barcode;
-  const read1 = el => { $$('[data-t]', el).forEach(x => { const t = r.tracks.find(y => y.id === x.dataset.t); if (!t) return; t.pos = $('[data-f=pos]', x).value.trim().toUpperCase(); t.title = $('[data-f=title]', x).value; const b = cleanBpm($('[data-f=bpm]', x).value); if (b !== t.bpm) { t.bpm = b; delete t.at; } }); for (const k of ['title', 'artist', 'label', 'cat', 'year', 'genre', 'barcode']) r[k] = $('#' + k, el).value.trim(); };
+  const read1 = el => { $$('[data-t]', el).forEach(x => { const t = r.tracks.find(y => y.id === x.dataset.t); if (!t) return; t.pos = $('[data-f=pos]', x).value.trim().toUpperCase(); t.title = $('[data-f=title]', x).value; const b = cleanBpm($('[data-f=bpm]', x).value); if (b !== t.bpm) { const x = withValues(t, { bpm: b }, 'typed'); delete t.at; Object.assign(t, x); }; }); for (const k of ['title', 'artist', 'label', 'cat', 'year', 'genre', 'barcode']) r[k] = $('#' + k, el).value.trim(); };
   const app = () => $('#app'); let t;
   const dirty = () => { read1(app()); const j = x => JSON.stringify([x.title, x.artist, x.label, x.cat, x.year, x.genre, x.barcode, x.tracks.map(t => [t.pos, t.title, t.bpm])]); return !!D.pic || j(S.records.get(r.id)) !== j(r); };
   const check = () => {
@@ -211,20 +213,67 @@ const fresh = r => E?.kind === 'edit' && E.rec.id === r.id && E.rec.updated === 
 export function details() { return use(N) ? detailsScreen(true) : null; }
 export function edit({ id }) { const r = S.records.get(id); if (!r) return null; E = fresh(r); use(E); return detailsScreen(false); }
 
-let tid = null;
+/* ---- one track: what is known about it, finding more, and a note ---- */
+let tid = null, noteT;
+const sayFrom = s => FROM[s] ? FROM[s][0].toUpperCase() + FROM[s].slice(1) : '';
+function trackInfo(t) {
+  const cell = (label, value, sub, name) => `<button type="button" class="card" data-a="type" aria-label="${name}. Change it" style="flex:1;min-width:0;gap:2px;text-align:left;align-items:flex-start"><span class="mut sm">${label}</span><span class="fam num" style="font-size:30px;line-height:1.15">${value || '–'}</span><span class="mut xs">${sub}</span></button>`;
+  const heard = t.at && (source(t, 'bpm') === 'mic' || source(t, 'key') === 'mic') ? `<p class="mut sm" style="margin-top:-8px">Heard at ${esc(t.at.rpm)}, pitch ${t.at.pitch > 0 ? '+' : ''}${t.at.pitch}%.</p>` : '';
+  return `<div class="row" style="gap:10px;flex-wrap:wrap"><span class="mut">Mood</span>${t.moods.length ? M(t.moods).map(m => `<span class="row" style="gap:6px">${dot(m, 16)}<span class="b">${esc(m.name)}</span></span>`).join('') : '<span>None yet, pick a sticker below</span>'}</div>
+    <div class="row" style="gap:12px;align-items:stretch">${cell('BPM', t.bpm, t.bpm ? sayFrom(source(t, 'bpm')) : 'Not known yet', `BPM ${t.bpm || 'not known'}`)}${cell('Key', esc(t.key || ''), t.key ? `${esc(keyName(t.key))}<br>${sayFrom(source(t, 'key'))}` : 'Not known yet', `Key ${t.key ? esc(t.key) : 'not known'}`)}</div>${heard}
+    ${btn('Rescan this track', 're', 'ghost', 'search')}`;
+}
+/* Notes, BPM and key are kept at once. On a saved record that must not also save stickers still being tried out. */
+async function keepTrack(r, t, isNew) {
+  const i = r.tracks.findIndex(x => x.id === t.id); if (i >= 0) r.tracks[i] = t; if (isNew) return keep('/add/stickers');
+  const old = S.records.get(r.id); if (!old) return;
+  await saveRecord({ ...old, tracks: old.tracks.map(x => { if (x.id !== t.id) return x; const y = { ...x, bpm: t.bpm }; for (const f of ['key', 'at', 'src', 'note']) if (t[f]) y[f] = t[f]; else delete y[f]; return y; }) });
+}
+async function saveNote(r, isNew) {
+  if (isNew) { if (D?.rec === r) await keep('/add/stickers'); return; }
+  const old = S.records.get(r.id); if (!old) return; const ch = r.tracks.some(t => { const o = old.tracks.find(x => x.id === t.id); return o && (o.note || '') !== (t.note || ''); }); if (!ch) return;
+  await saveRecord({ ...old, tracks: old.tracks.map(x => { const n = r.tracks.find(t => t.id === x.id)?.note, y = { ...x }; if (n) y.note = n; else delete y.note; return y; }) });
+}
+const setValues = async (r, t, v, from, isNew) => { await keepTrack(r, withValues(t, v, from), isNew); await closeSheet(); const y = view().scrollTop; await render(); view().scrollTop = y; toast(`${t.pos || 'Track'} updated`); };
+function typeValues(r, t, isNew) {
+  const keys = Array.from({ length: 24 }, (_, i) => (i >> 1) + 1 + 'AB'[i % 2]);
+  openSheet(`${sheetHead('BPM and key')}${field('BPM', 'tb', t.bpm || '', 'inputmode="decimal"')}<div class="field"><label for="tk">Key</label><select class="in" id="tk"><option value="">Not known</option>${keys.map(k => `<option value="${k}" ${k === t.key ? 'selected' : ''}>${k}, ${esc(keyName(k))}</option>`).join('')}</select></div>${btn('Save', 'ok')}`, {
+    ok: async () => { const raw = $('#tb').value.trim(), bpm = cleanBpm(raw), key = $('#tk').value, v = {}; if (raw && !bpm) return toast('BPM should be a number from 40 to 300.'); if (bpm !== (t.bpm || null)) v.bpm = bpm; if (key !== (t.key || '')) v.key = key; if (!Object.keys(v).length) return closeSheet(); await setValues(r, t, v, 'typed', isNew); }
+  });
+}
+function rescanTrack(r, t, isNew) {
+  let hits = [];
+  openSheet(`${sheetHead(`Rescan ${esc(t.pos)} ${esc(t.title)}`)}<div id="rs" class="col" style="gap:4px" role="status"><div class="spin"></div></div><div>${li('mic', 'Listen with the microphone', isNew ? 'Ready once the record is on your shelf' : 'Play the record near your phone for 30 seconds', `data-a="ear" ${isNew ? 'disabled' : ''}`)}${li('out', 'Search the web', 'Opens a search for its BPM and key', 'data-a="web"')}${li('edit', 'Type them in', '', 'data-a="type"')}</div>`, {
+    use: b => { const h = hits[+b.dataset.v]; return setValues(r, t, { ...(h.bpm ? { bpm: h.bpm } : {}), ...(h.key ? { key: h.key } : {}) }, h.from, isNew); },
+    setup: async () => { await closeSheet(); go('/autofill'); },
+    ear: async () => { await saveRecord(r, D?.pic); await closeSheet(); history.replaceState({ ...history.state, p: `/stickers/${r.id}/${t.id}` }, '', location.pathname + location.search); go(`/listen/${r.id}/${t.id}`); },
+    web: () => { window.open('https://www.google.com/search?' + new URLSearchParams({ q: `${r.artist} "${t.title}" BPM key` }), '_blank', 'noopener'); },
+    type: async () => { await closeSheet(); typeValues(r, t, isNew); }
+  });
+  hunt(r.artist, t.title).then(x => {
+    const el = $('#rs'); if (!el) return; hits = x.hits; const where = [x.rb && 'your rekordbox', x.web && 'GetSongBPM'].filter(Boolean).join(' and ');
+    el.innerHTML = hits.map((h, i) => li('check', [h.bpm && h.bpm + ' BPM', h.key && `${h.key}, ${esc(keyName(h.key))}`].filter(Boolean).join(' · '), `${sayFrom(h.from)}: ${esc(h.artist)}, ${esc(h.title)}`, `data-a="use" data-v="${i}"`, '<span class="b" style="color:var(--o)">Use</span>')).join('')
+      + (hits.some(h => h.from === 'web') ? '<p class="mut xs">BPM and key data from <a href="https://getsongbpm.com" target="_blank" rel="noopener" style="color:inherit">GetSongBPM</a></p>' : '')
+      + (!hits.length && where && !x.error ? `<p>This track is not in ${where}. Listen to it, or search the web.</p>` : '') + (x.error ? `<p class="warn">${esc(x.error)}</p>` : '')
+      + (!x.rb || !x.web ? li('file', where ? 'Add another source' : 'Look it up automatically', 'Connect your rekordbox collection or GetSongBPM', 'data-a="setup"') : '');
+  }).catch(fail);
+}
 function stickerScreen(isNew) {
   const r = D.rec; if (tid && !r.tracks.some(t => t.id === tid)) tid = null;
   const named = r.tracks.filter(t => t.title.trim()), tr = r.tracks.find(t => t.id === tid), on = (tr || r).moods;
   const save = async () => { const x = await saveRecord(r, D.pic); await drop(); tid = null; return x; };
   return {
-    html: `<main class="page ${isNew ? 'foot2' : 'foot1'}" style="gap:18px">${head('Stickers', true)}<div style="display:flex;justify-content:center">${myCover(tr ? 130 : 200, tr ? 24 : 38)}</div>
+    html: `<main class="page ${isNew ? 'foot2' : 'foot1'}" style="gap:18px">${head(tr ? 'Track' : 'Stickers', true)}${tr ? `<div class="row" style="gap:16px">${myCover(84, 18)}<div class="col grow" style="min-width:0"><span class="fam" style="font-size:22px;overflow-wrap:anywhere">${esc(tr.title)}</span><span class="mut cut">${esc([tr.pos, r.artist].filter(Boolean).join(', '))}</span></div></div>` : `<div style="display:flex;justify-content:center">${myCover(200, 38)}</div>`}
     ${named.length ? seg([['rec', 'Whole record'], ['track', 'One track']], tr ? 'track' : 'rec', 'mode') : ''}
     ${tr ? `<div class="chips">${named.map(t => `<button type="button" class="chip ${t.id === tid ? 'on' : ''}" data-a="tr" data-v="${esc(t.id)}" aria-pressed="${t.id === tid}"><b>${esc(t.pos)}</b><span style="max-width:170px">${esc(t.title)}</span>${M(t.moods).map(m => dot(m, 14)).join('')}</button>`).join('')}</div>` : ''}
-    <div class="row"><h2 class="grow">Your moods</h2><button type="button" class="link" data-a="new">New mood</button></div>
-    <div class="mg">${moods().map(m => `<button type="button" class="${on.includes(m.id) ? 'on' : ''}" aria-pressed="${on.includes(m.id)}" data-a="m" data-v="${esc(m.id)}">${dot(m, 44)}<span>${esc(m.name)}</span></button>`).join('')}</div></main>
+    ${tr ? trackInfo(tr) : ''}
+    <div class="row"><h2 class="grow">${tr ? 'Mood stickers' : 'Your moods'}</h2><button type="button" class="link" data-a="new">New mood</button></div>
+    <div class="mg ${tr ? 'mini' : ''}">${moods().map(m => `<button type="button" class="${on.includes(m.id) ? 'on' : ''}" aria-pressed="${on.includes(m.id)}" data-a="m" data-v="${esc(m.id)}">${dot(m, tr ? 26 : 44)}<span>${esc(m.name)}</span></button>`).join('')}</div>${tr ? `<div class="field"><label for="nt">Your note on this track</label><textarea class="in" id="nt" rows="3" maxlength="2000" placeholder="Like: long intro, mix out before the break">${esc(tr.note || '')}</textarea><span class="mut sm">Saved as you type</span></div>` : ''}</main>
     <div class="foot">${isNew ? btn('Save to shelf', 'save') + btn('Save and add another', 'again', 'ghost') : btn('Save', 'save')}</div>`,
-    after: el => { fill(el); $('.chip.on', el)?.scrollIntoView({ block: 'nearest', inline: 'center' }); },
+    after: el => { fill(el); const nt = $('#nt', el); if (nt) nt.oninput = () => { if (nt.value.trim()) tr.note = nt.value; else delete tr.note; clearTimeout(noteT); noteT = setTimeout(() => saveNote(r, isNew), 500); }; $('.chip.on', el)?.scrollIntoView({ block: 'nearest', inline: 'center' }); },
+    leave: () => { clearTimeout(noteT); if (tr) saveNote(r, isNew); },
     acts: {
+      re: () => rescanTrack(r, tr, isNew), type: () => typeValues(r, tr, isNew),
       m: async b => { const o = tr || r, v = b.dataset.v; o.moods = o.moods.includes(v) ? o.moods.filter(x => x !== v) : [...o.moods, v]; const y = view().scrollTop; await render(); view().scrollTop = y; $(`.mg [data-v="${CSS.escape(v)}"]`)?.focus({ preventScroll: true }); keep('/add/stickers'); },
       mode: b => { tid = b.dataset.v === 'track' ? named[0].id : null; render(); }, tr: b => { tid = b.dataset.v; render(); }, new: () => { keep('/add/stickers'); go('/mood/new'); },
       save: async b => { b.disabled = true; try { await save(); if (isNew) { await go('/', true); view().scrollTop = 0; toast('On your shelf'); } else back('/'); } finally { b.disabled = false; } },
@@ -233,4 +282,4 @@ function stickerScreen(isNew) {
   };
 }
 export function stickers() { return use(N)?.rec.title ? stickerScreen(true) : null; }
-export function recordStickers({ id, tid: t }) { const r = S.records.get(id); if (!r) return null; if (E?.kind !== 'stick' || E.rec.id !== id) { E = { rec: structuredClone(r), pic: null, kind: 'stick' }; tid = t || null; } use(E); const s = stickerScreen(false); s.leave = () => { if (!/^\/(stickers|mood)\//.test(here())) E = null; }; return s; }
+export function recordStickers({ id, tid: t }) { const r = S.records.get(id); if (!r) return null; if (E?.kind !== 'stick' || E.rec.id !== id) { E = { rec: structuredClone(r), pic: null, kind: 'stick' }; tid = t || null; } use(E); const s = stickerScreen(false), leave = s.leave; s.leave = () => { leave(); if (!/^\/(stickers|mood)\//.test(here())) E = null; }; return s; }

@@ -19,6 +19,7 @@ const num = x => Number.isFinite(x) ? x : 0;
 const color = x => /^#[0-9a-f]{6}$/i.test(x) ? x : '#a8a29e';
 const objs = x => Array.isArray(x) ? x.filter(o => o && typeof o === 'object' && id(o.id)) : [];
 const link = l => !l || typeof l !== 'object' ? undefined : l.type === 'yt' && /^[\w-]{11}$/.test(l.id) ? { type: 'yt', id: l.id, start: num(l.start), title: str(l.title) } : l.type === 'sc' && /^https:\/\/(api\.)?soundcloud\.com\//.test(l.url) ? { type: 'sc', url: l.url, title: str(l.title) } : undefined;
+const from = s => { const o = {}; for (const f of ['bpm', 'key']) if (['mic', 'typed', 'rb', 'web'].includes(s?.[f])) o[f] = s[f]; return Object.keys(o).length ? o : null; };
 export function clean(d) {
   if (!d || d.app !== 'crate' || !Array.isArray(d.records)) throw new Error('This is not a Crate backup.');
   if (d.v > 1) throw new Error('This backup comes from a newer version of Crate. Update the app first.');
@@ -26,7 +27,7 @@ export function clean(d) {
     made: num(d.made), split: str(d.split, 20) || null,
     records: objs(d.records).map(r => ({
       id: r.id, title: str(r.title), artist: str(r.artist), label: str(r.label), cat: str(r.cat, 80), year: str(r.year, 10), genre: str(r.genre, 80), barcode: str(r.barcode, 40), format: str(r.format, 120), moods: ids(r.moods),
-      tracks: objs(r.tracks).map(t => ({ id: t.id, pos: str(t.pos, 12), title: str(t.title), bpm: num(t.bpm) || null, ...(/^([1-9]|1[0-2])[AB]$/.test(t.key) ? { key: t.key } : {}), ...(t.at && /^(33|45)$/.test(t.at.rpm) ? { at: { rpm: t.at.rpm, pitch: num(t.at.pitch) } } : {}), moods: ids(t.moods), ...(link(t.link) ? { link: link(t.link) } : {}) })),
+      tracks: objs(r.tracks).map(t => ({ id: t.id, pos: str(t.pos, 12), title: str(t.title), bpm: num(t.bpm) || null, ...(/^([1-9]|1[0-2])[AB]$/.test(t.key) ? { key: t.key } : {}), ...(t.at && /^(33|45)$/.test(t.at.rpm) ? { at: { rpm: t.at.rpm, pitch: num(t.at.pitch) } } : {}), moods: ids(t.moods), ...(str(t.note, 2000) ? { note: str(t.note, 2000) } : {}), ...(from(t.src) ? { src: from(t.src) } : {}), ...(link(t.link) ? { link: link(t.link) } : {}) })),
       videos: Array.isArray(r.videos) ? r.videos.slice(0, 40).map(v => ({ uri: str(v?.uri), title: str(v?.title), dur: num(v?.dur) })) : [], ref: r.ref && /^https:\/\//.test(r.ref.url) ? { src: str(r.ref.src, 12), id: str(r.ref.id, 60), url: str(r.ref.url) } : undefined,
       added: num(r.added), updated: num(r.updated), shelf: id(r.shelf), photo: r.photo && /^[0-9a-f]{64}$/.test(r.photo.sha) ? { sha: r.photo.sha, size: num(r.photo.size), ts: num(r.photo.ts) } : undefined
     })),
