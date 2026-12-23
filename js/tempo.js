@@ -1,7 +1,7 @@
 /* BPM and key from elsewhere: the user's own rekordbox collection file, and GetSongBPM with the user's own free key.
    Nothing here guesses. A value is filled in by itself only when title and artist both match and there is one answer. */
 import * as db from './db.js';
-import { S, norm, sideOf, cleanBpm, putRecords, saveRecord } from './store.js';
+import { S, norm, cleanBpm, putRecords } from './store.js';
 
 export const FROM = { mic: 'heard by your phone', tap: 'tapped by you', typed: 'typed in', rb: 'from rekordbox', web: 'from GetSongBPM' };
 /* Where a track's BPM or key came from. Tracks saved before 1.4.0 only say so when they were heard. */
@@ -63,32 +63,8 @@ export async function fillShelf() {
 export function withValues(t, v, from, at) {
   const src = {}, x = { ...t }; for (const f of ['bpm', 'key']) { const s = f in v ? v[f] && from : source(t, f); if (f in v) { if (v[f]) x[f] = v[f]; else if (f === 'bpm') x.bpm = null; else delete x.key; } if (s) src[f] = s; }
   x.src = src; if (at) x.at = at; else if (src.bpm !== 'mic' && src.key !== 'mic') delete x.at;
-  delete x.was; return x;
+  return x;
 }
-
-/* ---- 33 or 45, kept for each side in r.rpm. A track's BPM and key are always the ones at its side's speed, once that is known. ---- */
-export const sideRpm = (r, t) => r.rpm?.[sideOf(t.pos)] || '';
-export const otherRpm = rpm => rpm === '45' ? '33' : '45';
-const TIMES = 45 / (100 / 3);
-/* 45 is 1.35 times 33, which also lifts the music by about five semitones. */
-export function bpmAt(bpm, from, to) {
-  if (!bpm || from === to) return bpm || null; let x = to === '45' ? bpm * TIMES : bpm / TIMES;
-  if (x > 300) x /= 2; else if (x < 40) x *= 2; return Math.round(x * 10) / 10; // outside what a BPM can be, so counted in half or double time
-}
-export const keyAt = (key, from, to) => { if (!key || from === to) return key || ''; const n = parseInt(key, 10) - 1 + (to === '45' ? 11 : 1); return n % 12 + 1 + key.slice(-1); };
-function turned(t, from, to) {
-  if (from === to || !t.bpm && !t.key) return t; const x = { ...t };
-  if (t.was?.rpm === to) { x.bpm = t.was.bpm; if (t.was.key) x.key = t.was.key; else delete x.key; delete x.was; return x; }
-  x.was = { rpm: from, bpm: t.bpm || null, ...(t.key ? { key: t.key } : {}) }; x.bpm = bpmAt(t.bpm, from, to); if (t.key) x.key = keyAt(t.key, from, to); return x;
-}
-/* The first time, what is saved counts as being at this speed, unless the phone heard it at the other one. */
-export async function setSide(id, side, to) {
-  const r = structuredClone(S.records.get(id)), old = r.rpm?.[side]; if (old === to) return false;
-  r.tracks = r.tracks.map(t => sideOf(t.pos) === side ? turned(t, old || (t.at && source(t, 'bpm') === 'mic' ? t.at.rpm : to), to) : t);
-  r.rpm = { ...r.rpm, [side]: to }; await saveRecord(r); return true;
-}
-/* For values measured at another speed than the side is set to. */
-export const atSide = (r, t, rpm) => { const to = sideRpm(r, t); return to ? turned(t, rpm, to) : t; };
 
 /* ---- GetSongBPM ---- */
 export async function askWeb(artist, title, key = S.set.gsb) {

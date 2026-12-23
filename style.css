@@ -223,8 +223,6 @@ textarea.in{height:auto;min-height:92px;padding:12px 14px;line-height:1.45;resiz
 .pin.solid .ib{background:var(--sf)}
 @media (max-height:700px){.cam .view{min-height:180px}.cam #tip{font-size:14px;line-height:1.35}.cam .shut{width:60px;height:60px}.cam .btn{min-height:44px}}
 @media (max-height:600px){.cam .view{min-height:130px}.cam .btn{white-space:nowrap;padding:0 8px}}
-.seg.rpm{width:112px;flex:none}.seg.rpm button{min-height:38px}
-.track .bpm:has(.xs){width:auto;min-width:58px;white-space:nowrap}
 .taps{display:flex;align-items:center;justify-content:flex-end;gap:12px}
 .taps.float{align-items:flex-end;position:absolute;right:18px;bottom:var(--bot);left:18px;z-index:5;pointer-events:none}
 .taps.float>*{pointer-events:auto}

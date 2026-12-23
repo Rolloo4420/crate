@@ -2,7 +2,7 @@ import { $, esc, ic, btn, head, seg, toast, plural } from '../ui.js';
 import { S, saveRecord, setting } from '../store.js';
 import { cover, stickers, fill } from '../covers.js';
 import { analyse, keyName } from '../listen.js';
-import { withValues, atSide, sideRpm } from '../tempo.js';
+import { withValues } from '../tempo.js';
 import { go, back } from '../app.js';
 
 const LISTEN = 30, LEAST = 12;
@@ -23,7 +23,7 @@ export function main({ id }) {
 
 export function listen({ id, tid }) {
   const r = S.records.get(id), t = r?.tracks.find(x => x.id === tid); if (!t) return null;
-  let D = { ...deck(), ...(sideRpm(r, t) ? { rpm: sideRpm(r, t) } : {}) }, ctx, stream, lock, dead = false, on = false, chunks = [], count = 0, got = null;
+  let D = deck(), ctx, stream, lock, dead = false, on = false, chunks = [], count = 0, got = null;
   const at = r.tracks.indexOf(t), after = [...r.tracks.slice(at + 1), ...r.tracks.slice(0, at)].find(x => !x.bpm || !x.key); // the next one still to do
   const name = `${esc(t.pos)} ${esc(t.title)}`;
   const off = () => { on = false; stream?.getTracks().forEach(x => x.stop()); stream = null; ctx?.close().catch(() => { }); ctx = null; lock?.release?.().catch(() => { }); lock = null; };
@@ -76,7 +76,7 @@ export function listen({ id, tid }) {
     <div class="row" style="gap:12px">${opt.map(([l, v]) => btn(l, 'bpm', 'ghost', '', `data-v="${v}"`)).join('')}</div><p class="mut sm" style="margin-top:-6px">Use these if it counted the beat wrong.</p>
     ${other ? `${btn(`Use ${other} instead, ${esc(keyName(other))}`, 'key', 'ghost')}` : ''}<p class="mut sm" ${other ? 'style="margin-top:-6px"' : ''}>${got.key ? 'The key is a best guess. Test it by ear before you trust it in a mix.' : 'Try a part with a melody or bass line to get the key.'}</p>`, (after ? btn(`Save, then ${esc(after.pos)}`, 'more', '', 'next') : btn('Save', 'save')) + `<div class="row" style="gap:10px">${after ? btn('Save and stop', 'save', 'ghost') : ''}${btn('Listen again', 'go', 'ghost')}</div>`);
   };
-  const store = async () => { const c = structuredClone(S.records.get(id)), i = c.tracks.findIndex(y => y.id === tid); c.tracks[i] = atSide(c, withValues(c.tracks[i], { bpm: got.bpm, ...(got.key ? { key: got.key } : {}) }, 'mic', { rpm: D.rpm, pitch: D.pitch }), D.rpm); await saveRecord(c); const sp = sideRpm(c, t); toast(sp && sp !== D.rpm ? `${t.pos} saved as ${c.tracks[i].bpm}, because its side is set to ${sp}` : `${t.pos} saved`); };
+  const store = async () => { const c = structuredClone(S.records.get(id)), i = c.tracks.findIndex(y => y.id === tid); c.tracks[i] = withValues(c.tracks[i], { bpm: got.bpm, ...(got.key ? { key: got.key } : {}) }, 'mic', { rpm: D.rpm, pitch: D.pitch }); await saveRecord(c); toast(`${t.pos} saved`); };
   const hidden = () => { if (document.hidden && on) { off(); oops('Listening stopped', 'Crate can only listen while it is open on the screen.'); } };
   return {
     top: true,

@@ -16,7 +16,21 @@ export async function load() {
   const [r, m, c, s, set, dels, pairs] = await Promise.all([db.all('records'), db.all('moods'), db.all('crates'), db.all('shelves'), db.get('kv', 'settings'), db.get('kv', 'dels'), db.get('kv', 'pairs')]); for (const x of pairs || []) S.pairs.set(x.id, x);
   for (const x of r) S.records.set(x.id, x); for (const x of m) S.moods.set(x.id, x); for (const x of c) S.crates.set(x.id, x); for (const x of s) S.shelves.set(x.id, x);
   S.set = set || {}; S.dels = dels || {};
+  const fix = r.filter(x => x.rpm || x.tracks.some(t => t.was)).map(oneSpeed); if (fix.length) await putRecords(fix);
   if (!m.length && !S.set.started) DEFAULT_MOODS.forEach(([id, name, color], i) => S.moods.set(id, { id, name, color, order: i, updated: 1 }));
+}
+/* Crate 1.9.0 had a 33 or 45 switch for each side that changed BPM and key. This puts back what was there before, and leaves alone
+   anything measured or typed since. Used on opening and on restoring a backup. */
+export function oneSpeed(r) {
+  if (!r?.rpm && !r?.tracks?.some?.(t => t?.was)) return r;
+  const { rpm, ...x } = r, moved = {}; for (const t of r.tracks) if (t.was) moved[sideOf(t.pos)] = t.was.rpm;
+  x.tracks = r.tracks.map(({ was, ...t }) => {
+    if (was) { t.bpm = was.bpm || null; if (was.key) t.key = was.key; else delete t.key; }
+    /* a BPM tapped after the switch is real, but the key beside it had still been moved */
+    else if (t.src?.bpm === 'tap' && t.key && moved[sideOf(t.pos)] && moved[sideOf(t.pos)] !== rpm?.[sideOf(t.pos)]) t.key = ((parseInt(t.key, 10) - 1 + (moved[sideOf(t.pos)] === '45' ? 11 : 1)) % 12 + 1) + t.key.slice(-1);
+    return t;
+  });
+  return x;
 }
 export async function setting(patch) { Object.assign(S.set, patch); await db.put('kv', 'settings', { ...S.set }); }
 export async function start() {

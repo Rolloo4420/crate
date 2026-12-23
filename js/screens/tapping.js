@@ -25,6 +25,6 @@ function start(el, save) {
   });
 }
 export const floating = { html: () => html('float'), start };
-export function tapSheet(pos, title, rpm, save) {
-  openSheet(`${sheetHead(`Tap to ${esc(pos)} ${esc(title)}`)}<p class="mut">Play the record${rpm ? ` at ${rpm}` : ''} and tap the circle on every beat. About 16 taps give a good BPM.</p>${html('')}`, {}, el => start(el, save));
+export function tapSheet(pos, title, save) {
+  openSheet(`${sheetHead(`Tap to ${esc(pos)} ${esc(title)}`)}<p class="mut">Play the record and tap the circle on every beat. About 16 taps give a good BPM.</p>${html('')}`, {}, el => start(el, save));
 }
