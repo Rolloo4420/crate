@@ -10,6 +10,8 @@ import * as moods from './screens/moods.js';
 import * as record from './screens/record.js';
 import * as analyse from './screens/analyse.js';
 import * as crates from './screens/crates.js';
+import * as collection from './screens/collection.js';
+import { wake } from './collection.js';
 import * as safe from './screens/safe.js';
 
 const R = [
@@ -19,7 +21,7 @@ const R = [
   ['/moods', moods.main], ['/mood/:id', moods.edit],
   ['/record/:id', record.main], ['/play/:id/:tid', record.play], ['/rescan/:id', add.rescan], ['/analyse/:id', analyse.main], ['/listen/:id/:tid', analyse.listen], ['/link/:id/:tid', record.link],
   ['/crates', crates.main], ['/crate/:id', crates.crate], ['/crate/:id/fill', crates.fill], ['/crate/:id/ready', crates.ready], ['/crate/:id/order', crates.order],
-  ['/more', safe.more], ['/backup', safe.backup], ['/restore', safe.restore], ['/health', safe.healthScreen], ['/shelves', safe.shelvesScreen], ['/split', safe.split], ['/pack/:id', safe.pack], ['/shelf/:id', safe.pickFor], ['/autofill', safe.autofill], ['/about', safe.about]
+  ['/more', safe.more], ['/backup', safe.backup], ['/restore', safe.restore], ['/health', safe.healthScreen], ['/shelves', safe.shelvesScreen], ['/split', safe.split], ['/pack/:id', safe.pack], ['/shelf/:id', safe.pickFor], ['/autofill', safe.autofill], ['/discogs', collection.main], ['/about', safe.about]
 ].map(([p, fn]) => { const keys = []; return { fn, keys, re: new RegExp('^' + p.replace(/:(\w+)/g, (_, k) => (keys.push(k), '([^/]+)')) + '$') }; });
 
 let cur = null, seq = 0; const scrolls = new Map();
@@ -27,7 +29,7 @@ const path = here;
 export async function render(returning) {
   const p = path(), my = ++seq, from = cur?.path;
   if (cur) { scrolls.set(cur.path, view().scrollTop); cur.leave?.(); }
-  if (!store.S.set.started && !/^\/(welcome|restore|add)/.test(p)) return go('/welcome', true);
+  if (!store.S.set.started && !/^\/(welcome|restore|add|discogs)/.test(p)) return go('/welcome', true);
   let hit; for (const r of R) { const m = r.re.exec(p); if (m) { hit = { fn: r.fn, q: Object.fromEntries(r.keys.map((k, i) => [k, m[i + 1]])) }; break; } }
   if (!hit) return go('/', true);
   let s; try { s = await hit.fn(hit.q); } catch (e) { console.error(e); s = { html: `<div class="empty"><h1>Something went wrong</h1><p class="mut">${esc(e.message)}</p>${btn('Back to the shelf', 'home')}</div>`, acts: { home: () => go('/', true) } }; }
@@ -70,7 +72,7 @@ export function fail(x) {
   try { await store.load(); } catch (e) { console.error(e); $('#app').innerHTML = `<div class="full" style="justify-content:center"><h1>Crate could not open your collection</h1><p class="mut lg">Close the app fully and open it again. If it keeps happening, your phone may be out of space.</p><p class="mut xs">${esc(e.message)}</p></div>`; return; }
   await add.loadDraft(); history.replaceState({ d: 0, p: here() }, '', location.pathname + location.search); await render();
   if (db.temporary) toast('This browser is not letting Crate save. Anything you add here disappears when you close it.');
-  safe.boot();
+  safe.boot(); wake();
   if (!PREVIEW && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
     const had = !!navigator.serviceWorker.controller; let once = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !once) { once = true; location.reload(); } });

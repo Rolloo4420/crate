@@ -5,7 +5,7 @@ import { go, back, render } from '../app.js';
 import { fresh, moodChips, toggleMood, filterSheet, isOn } from './shelf.js';
 
 const recsOf = c => crateRecords(c).map(x => x.r), when = c => c.date ? dayName(c.date) : 'No date yet';
-const fan = c => { const x = recsOf(c).slice(0, 3); return `<div class="fan">${(x.length ? x : [null]).map((r, k) => cover(r?.photo ? r.id : '', `left:${k * 20}px;border-radius:5px`)).join('')}</div>`; };
+const fan = c => { const x = recsOf(c).slice(0, 3); return `<div class="fan">${(x.length ? x : [null]).map((r, k) => cover(r, `left:${k * 20}px;border-radius:5px`)).join('')}</div>`; };
 const counts = c => `${plural(recsOf(c).length, 'record')}${marksIn(c) ? `, ${plural(marksIn(c), 'track')} marked` : ''}`;
 
 export function main() {
@@ -13,7 +13,7 @@ export function main() {
   const row = c => `<button type="button" class="row" style="width:100%;gap:16px" data-go="/crate/${esc(c.id)}">${fan(c)}<span class="col grow"><span class="b cut" style="font-size:16px">${esc(c.name)}</span><span class="mut sm">${when(c)}, ${plural(recsOf(c).length, 'record')}</span></span></button>`;
   return {
     keep: true,
-    html: `<main class="page">${head('Crates', false, ib('plus', 'New crate', 'data-a="new"'))}${hero ? `<button type="button" class="card l" style="border-radius:20px;gap:16px" data-go="/crate/${esc(hero.id)}"><span class="row"><span class="col grow"><span class="b">${hero.date === t ? 'Tonight' : hero.date ? 'Next, ' + when(hero) : 'Next'}</span><span class="fam" style="font-size:28px;overflow-wrap:anywhere">${esc(hero.name)}</span><span>${counts(hero)}</span></span>${ic('next')}</span>${recsOf(hero).length ? `<span class="four">${recsOf(hero).slice(0, 4).map(r => cover(r.photo ? r.id : '')).join('')}</span>` : ''}</button>` : `<div class="empty">${ic('crate', 56)}<h2 style="font-size:22px">Pack for a gig</h2><p class="mut lg">A crate holds the records you want to bring. Add as many as you like, then mark the tracks you plan to play.</p>${btn('New crate', 'new', '', 'plus', 'style="width:220px"')}</div>`}
+    html: `<main class="page">${head('Crates', false, ib('plus', 'New crate', 'data-a="new"'))}${hero ? `<button type="button" class="card l" style="border-radius:20px;gap:16px" data-go="/crate/${esc(hero.id)}"><span class="row"><span class="col grow"><span class="b">${hero.date === t ? 'Tonight' : hero.date ? 'Next, ' + when(hero) : 'Next'}</span><span class="fam" style="font-size:28px;overflow-wrap:anywhere">${esc(hero.name)}</span><span>${counts(hero)}</span></span>${ic('next')}</span>${recsOf(hero).length ? `<span class="four">${recsOf(hero).slice(0, 4).map(r => cover(r)).join('')}</span>` : ''}</button>` : `<div class="empty">${ic('crate', 56)}<h2 style="font-size:22px">Pack for a gig</h2><p class="mut lg">A crate holds the records you want to bring. Add as many as you like, then mark the tracks you plan to play.</p>${btn('New crate', 'new', '', 'plus', 'style="width:220px"')}</div>`}
     ${next.length > 1 ? `<h2 style="margin-top:6px">Coming up</h2>${next.slice(1).map(row).join('')}` : ''}${past.length ? `<h2 style="margin-top:6px">Past gigs</h2>${past.map(row).join('')}` : ''}</main>${tabs('Crates')}`,
     after: fill, acts: { new: () => editSheet(null, c => go(`/crate/${c.id}/fill`)) }
   };
@@ -78,7 +78,7 @@ export function crate({ id }) {
 export function ready({ id }) {
   const c = S.crates.get(id); if (!c) return null; const x = recsOf(c), p = x.slice(0, 5), m = (p.length - 1) / 2;
   return {
-    html: `<main class="full center" style="justify-content:center;gap:16px;align-items:center"><div class="pile" style="width:${132 + (p.length - 1) * 42}px">${p.map((r, k) => cover(r.photo ? r.id : '', `left:${k * 42}px;top:${Math.abs(k - m) * 11}px;transform:rotate(${(k - m) * 5}deg)`)).join('')}</div><h1 style="font-size:30px">Your crate is ready</h1><p class="mut lg">${plural(x.length, 'record is', 'records are')} packed for ${esc(c.name)}. Want to plan the order you play them in?</p><div class="col" style="gap:10px;width:100%;margin-top:18px">${btn('Plan a running order', 'y')}${btn('Keep it loose', 'n', 'ghost')}</div><p class="mut sm">You can change this at any time.</p></main>`,
+    html: `<main class="full center" style="justify-content:center;gap:16px;align-items:center"><div class="pile" style="width:${132 + (p.length - 1) * 42}px">${p.map((r, k) => cover(r, `left:${k * 42}px;top:${Math.abs(k - m) * 11}px;transform:rotate(${(k - m) * 5}deg)`)).join('')}</div><h1 style="font-size:30px">Your crate is ready</h1><p class="mut lg">${plural(x.length, 'record is', 'records are')} packed for ${esc(c.name)}. Want to plan the order you play them in?</p><div class="col" style="gap:10px;width:100%;margin-top:18px">${btn('Plan a running order', 'y')}${btn('Keep it loose', 'n', 'ghost')}</div><p class="mut sm">You can change this at any time.</p></main>`,
     after: fill, acts: { y: async () => { if (!c.order?.length) { const mk = crateRecords(c).flatMap(({ i }) => i.marks.map(t => ({ rid: i.rid, tid: t }))); c.order = mk.length ? mk : c.items.map(i => ({ rid: i.rid, tid: null })); await saveThing('crates', c); } go(`/crate/${id}/order`, true); }, n: () => back('/crate/' + id) }
   };
 }

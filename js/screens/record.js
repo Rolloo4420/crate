@@ -1,9 +1,10 @@
-import { $, esc, ic, ib, btn, head, tabs, seg, vinyl, openSheet, closeSheet, sheetHead, dayName, toast, today, plural } from '../ui.js';
+import { $, esc, ic, ib, btn, head, tabs, seg, vinyl, openSheet, closeSheet, sheetHead, sheetState, dayName, toast, today, plural } from '../ui.js';
 import { siteName } from '../paste.js';
 import { S, sides, M, photoBlob, saveRecord, list, saveThing, moods } from '../store.js';
 import { cover, stickers, dots, fill } from '../covers.js';
 import { parseLink, resolveLink, embed, openURL } from '../player.js';
 import { fit, findVideos } from '../lookup.js';
+import { tracksNow } from '../collection.js';
 import * as drive from '../drive.js';
 import { PREVIEW } from '../config.js';
 import { go, back, render } from '../app.js';
@@ -38,15 +39,16 @@ export function main({ id }) {
   const line = [r.label, r.year].filter(Boolean).join(', '), src = siteName(r.ref?.src) || 'this page';
   return {
     keep: true,
-    html: `<div class="pin">${ib('back', 'Back', 'data-back')}<span class="t cut" aria-hidden="true">${esc(r.title || 'Untitled')}</span>${ib('edit', 'Edit record', `data-go="/edit/${esc(id)}"`)}</div><div class="hero"><div class="sleeve">${vinyl}${cover(r.photo ? r.id : '')}${stickers(r.moods, 34, 5)}</div></div>
+    html: `<div class="pin">${ib('back', 'Back', 'data-back')}<span class="t cut" aria-hidden="true">${esc(r.title || 'Untitled')}</span>${ib('edit', 'Edit record', `data-go="/edit/${esc(id)}"`)}</div><div class="hero"><div class="sleeve">${vinyl}${cover(r)}${stickers(r.moods, 34, 5)}</div></div>
     <main class="page" style="padding-top:18px;gap:4px"><h1 style="font-size:28px;overflow-wrap:anywhere">${esc(r.title || 'Untitled')}</h1><p class="mut">${[esc(r.artist), esc(line)].filter(Boolean).join('. ')}</p>
     ${[r.genre, r.cat].some(Boolean) ? `<p class="mut sm">${esc([r.genre, r.cat].filter(Boolean).join(', '))}</p>` : ''}
     <div class="row" style="gap:10px;margin:12px 0 10px">${btn('Add to crate', 'crate', 's', 'crate')}${btn('Stickers', 'st', 'ghost s', 'mood')}</div>${btn('Rescan', 'scan', 'ghost s', 'search')}
     ${r.loc === 'away' ? `<p class="mut sm row" style="margin-bottom:8px">${ic('box', 18)}<span id="aw">Packed away. The sharp photo is in your backup.</span></p>` : ''}
-    ${r.tracks.length ? sides(r).map(([k, ts], i) => `<h2 style="margin-top:${i ? 14 : 4}px">${k ? 'Side ' + esc(k) : 'Tracks'}</h2>${ts.map(t => trackRow(r, t)).join('')}`).join('') : `<p class="mut" style="margin:8px 0">No tracks yet.</p>${btn('Add the tracks', 'ed', 'ghost s')}`}
-    ${r.ref ? `<p class="mut xs" style="margin-top:14px">Release data from <a href="${esc(r.ref.url)}" target="_blank" rel="noopener" style="color:inherit">${src}</a></p>` : ''}</main>${tabs('Shelf')}`,
+    ${r.tracks.length ? sides(r).map(([k, ts], i) => `<h2 style="margin-top:${i ? 14 : 4}px">${k ? 'Side ' + esc(k) : 'Tracks'}</h2>${ts.map(t => trackRow(r, t)).join('')}`).join('') : `<p class="mut" style="margin:8px 0" id="tr">${r.bare && S.set.discogs ? 'Getting the tracks from Discogs…' : 'No tracks yet.'}</p>${btn('Add the tracks', 'ed', 'ghost s')}`}
+    ${r.ref ? `<p class="mut xs" style="margin-top:14px">${r.ref.src === 'discogs' ? 'Data provided by' : 'Release data from'} <a href="${esc(r.ref.url)}" target="_blank" rel="noopener" style="color:inherit">${src}</a></p>` : ''}</main>${tabs('Shelf')}`,
     after: async el => {
       fill(el); const pin = $('.pin', el), hero = $('.hero', el), h1 = $('h1', el), bar = () => { const edge = 60 + parseFloat(getComputedStyle(pin.firstElementChild).marginTop) - 8, top = el.getBoundingClientRect().top + edge; pin.classList.toggle('solid', hero.getBoundingClientRect().bottom < top + 2); pin.classList.toggle('named', h1.getBoundingClientRect().bottom < top + 6); }; el.addEventListener('scroll', bar, { passive: true }); unbar = () => el.removeEventListener('scroll', bar);
+      if (r.bare) tracksNow(id).then(ok => ok && !dead && !sheetState.acts && render()).catch(e => { if (!dead && $('#tr')) $('#tr').textContent = 'No tracks yet. ' + e.message; });
       if (!r.photo) return; let b = r.loc === 'here' ? await photoBlob(id) : null;
       if (!b && r.loc !== 'here') { b = await drive.viewSharp(r); if (b && !dead && $('#aw')) $('#aw').textContent = 'Packed away. Sharp photo loaded from your backup.'; }
       const i = $('.sleeve img', el); if (b && !dead && i) { url = URL.createObjectURL(b); const f = new Image(); f.src = url; await f.decode().catch(() => { }); if (!dead) { i.onload = () => i.classList.add('in-view'); i.src = url; } }

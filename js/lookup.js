@@ -3,7 +3,7 @@ import { S, norm } from './store.js';
 import { PREVIEW } from './config.js';
 
 const DG = 'https://api.discogs.com', MB = 'https://musicbrainz.org/ws/2';
-export class LookupError extends Error { constructor(m, code) { super(m); this.code = code; } }
+export class LookupError extends Error { constructor(m, code, status) { super(m); this.code = code; this.status = status; } }
 async function json(url, who, again = true) {
   let r; if (PREVIEW) throw new LookupError('This look-around copy cannot search online. The real app can. Type the details for now.', 'net');
   try { r = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(15000) }); }
@@ -11,7 +11,7 @@ async function json(url, who, again = true) {
   if (r.status === 503 && again) { await new Promise(f => setTimeout(f, 1600)); return json(url, who, false); }
   if (r.status === 401 || r.status === 403) throw new LookupError('Discogs did not accept your token. Check it in More, Autofill.', 'token');
   if (r.status === 429 || r.status === 503) throw new LookupError(`${who} is busy. Wait a minute and try again.`, 'busy');
-  if (!r.ok) throw new LookupError(`${who} could not answer that search.`, 'http');
+  if (!r.ok) throw new LookupError(`${who} could not answer that search.`, 'http', r.status);
   return r.json();
 }
 const qs = o => new URLSearchParams(o).toString();
@@ -60,16 +60,25 @@ export async function fromLink(l) {
   const id = l.master ? (await json(`${DG}/masters/${l.id}?${qs({ token: S.set.discogs })}`, 'Discogs')).main_release : l.id;
   return discogsDetails(id);
 }
+const names = a => (a || []).map((x, i, l) => cleanName(x.anv || x.name) + (i < l.length - 1 ? (x.join && x.join !== ',' ? ` ${x.join} ` : ', ') : '')).join('');
+/* What a release and a line in someone's collection have in common. Records without a number are listed as "none". */
+const basics = d => {
+  const f = d.formats?.[0], cat = d.labels?.[0]?.catno || '';
+  return { id: d.id, title: d.title || '', artist: names(d.artists), label: cleanName(d.labels?.[0]?.name), cat: /^none$/i.test(cat.trim()) ? '' : cat, year: d.year ? String(d.year) : '', genre: d.styles?.[0] || d.genres?.[0] || '', format: f ? [f.name, ...(f.descriptions || []).slice(0, 2)].join(', ') : '' };
+};
+/* The account a token belongs to, and its collection, oldest first so that pages do not shift while they are read. */
+export const whoAmI = async () => (await json(`${DG}/oauth/identity?${qs({ token: S.set.discogs })}`, 'Discogs')).username;
+export async function collectionPage(user, page, per = 100) {
+  const d = await json(`${DG}/users/${encodeURIComponent(user)}/collection/folders/0/releases?${qs({ page, per_page: per, sort: 'added', sort_order: 'asc', token: S.set.discogs })}`, 'Discogs');
+  return { ...d, releases: d.releases.map(x => ({ instance: x.instance_id, added: Date.parse(x.date_added) || 0, basic: { ...basics({ id: x.id, ...x.basic_information }), formats: x.basic_information.formats, url: `https://www.discogs.com/release/${x.id}` } })) };
+}
 async function discogsDetails(id) {
   const d = await json(`${DG}/releases/${encodeURIComponent(id)}?${qs({ token: S.set.discogs })}`, 'Discogs');
-  const names = a => (a || []).map((x, i, l) => cleanName(x.anv || x.name) + (i < l.length - 1 ? (x.join && x.join !== ',' ? ` ${x.join} ` : ', ') : '')).join('');
-  const artist = names(d.artists), tracks = [];
+  const base = basics(d), artist = base.artist, tracks = [];
   const add = t => { if (t.type_ === 'heading') return; if (t.sub_tracks?.length && !t.position) return t.sub_tracks.forEach(add); const by = names(t.artists); tracks.push({ pos: t.position || '', title: (by && by !== artist ? by + ' - ' : '') + (t.title || '') }); };
   (d.tracklist || []).forEach(add);
-  const f = d.formats?.[0];
   return {
-    src: 'discogs', id, url: d.uri || `https://www.discogs.com/release/${id}`, title: d.title || '', artist, label: cleanName(d.labels?.[0]?.name), cat: d.labels?.[0]?.catno || '', year: d.year ? String(d.year) : '',
-    genre: d.styles?.[0] || d.genres?.[0] || '', format: f ? [f.name, ...(f.descriptions || []).slice(0, 2)].join(', ') : '', tracks,
+    src: 'discogs', ...base, id, url: d.uri || `https://www.discogs.com/release/${id}`, tracks,
     videos: (d.videos || []).map(v => ({ uri: v.uri, title: v.title || '', dur: v.duration || 0 })), image: d.images?.[0]?.uri150 || d.thumb || ''
   };
 }

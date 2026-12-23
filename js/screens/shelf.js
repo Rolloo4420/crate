@@ -1,4 +1,4 @@
-import { $, $$, view, esc, ic, dot, fmt, plural, logo, ib, tabs, btn, seg, openSheet, closeSheet, sheetHead, bar } from '../ui.js';
+import { $, $$, view, esc, ic, dot, fmt, plural, logo, ib, tabs, btn, goBtn, seg, openSheet, closeSheet, sheetHead, bar } from '../ui.js';
 import { S, moods, filtered, search, BPM, shelves, shelfRecords, setting, list, allMoods } from '../store.js';
 import { grid, small, dots, fill } from '../covers.js';
 import { go, render } from '../app.js';
@@ -37,7 +37,7 @@ export function main() {
   const shelf = S.shelves.get(S.set.shelf) || null, recs = filtered(F, shelf?.id), all = S.records.size, on = isOn(F);
   const count = shelf || on ? `${shelf ? esc(shelf.name) + ', ' : ''}${plural(recs.length, 'record')}` : plural(all, 'record');
   let stop;
-  const empty = !all ? `<div class="empty"><div style="width:170px;opacity:.9">${logo(170, 38)}</div><h2 style="font-size:24px;margin-top:10px">Your shelf is empty</h2><p class="mut lg">Take a picture of your first record to start it.</p><div style="width:260px;display:flex;flex-direction:column;gap:10px;margin-top:8px">${btn('Add a record', 'add', '', 'plus')}</div></div>`
+  const empty = !all ? `<div class="empty"><div style="width:170px;opacity:.9">${logo(170, 38)}</div><h2 style="font-size:24px;margin-top:10px">Your shelf is empty</h2><p class="mut lg">Take a picture of your first record to start it.</p><div style="width:260px;display:flex;flex-direction:column;gap:10px;margin-top:8px">${btn('Add a record', 'add', '', 'plus')}${goBtn('Bring in my Discogs collection', '/discogs', 'none')}</div></div>`
     : `<div class="empty"><h2>Nothing fits that filter</h2><p class="mut">${on ? 'Try another mood or a wider BPM range.' : 'This shelf has no records yet.'}</p>${on ? btn('Clear the filter', 'clear', 'ghost s', '', 'style="width:auto"') : ''}</div>`;
   return {
     keep: true, tab: 'Shelf',

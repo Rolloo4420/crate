@@ -46,6 +46,12 @@ export async function saveRecord(rec, pic) {
   ops.push(['records', r.id, r]);
   await db.write(ops); S.records.set(r.id, r); await start(); changed(); return r;
 }
+/* New records without pictures, such as an imported collection. */
+export async function addMany(rs) {
+  if (!rs.length) return; await start();
+  if (S.set.split) for (const r of rs) r.shelf = await shelfFor(r);
+  await putRecords(rs);
+}
 /* Several records at once. touch=false keeps local notes such as "backed up" from counting as an edit. */
 export async function putRecords(rs, touch = true) {
   const now = Date.now(); if (touch) rs.forEach(r => r.updated = now);

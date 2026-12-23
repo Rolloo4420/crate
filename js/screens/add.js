@@ -19,7 +19,7 @@ export const hasDraft = () => N?.at && (N.pic || N.rec.title) ? N.at : null;
 const drop = async () => { const n = D?.isNew; if (n) N = null; else E = null; use(null); if (n) await db.del('kv', 'draft').catch(() => { }); };
 const setPic = b => { if (picURL) URL.revokeObjectURL(picURL); picURL = b ? URL.createObjectURL(b) : null; };
 const startNew = () => { N = { rec: blank(), pic: null, isNew: true }; };
-const myCover = (w, s) => { if (D.pic && !picURL) setPic(D.pic.photo); return `<div class="cw" style="width:${w}px">${picURL ? `<div class="cov"><img class="in-view" alt="Sleeve photo" src="${picURL}"></div>` : cover(D.rec.photo ? D.rec.id : '')}${s ? onCover(D.rec.moods, s, 5) : ''}</div>`; };
+const myCover = (w, s) => { if (D.pic && !picURL) setPic(D.pic.photo); return `<div class="cw" style="width:${w}px">${picURL ? `<div class="cov"><img class="in-view" alt="Sleeve photo" src="${picURL}"></div>` : cover(D.rec)}${s ? onCover(D.rec.moods, s, 5) : ''}</div>`; };
 
 const LINE = 'Line up the sleeve inside the corners', SCAN = 'Point at the barcode on the back';
 export function camera() {

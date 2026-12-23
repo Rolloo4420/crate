@@ -2,8 +2,15 @@
 import { esc, ic, dot, view } from './ui.js';
 import { M, thumbURL, thumbNow, bpmOf } from './store.js';
 
-export const cover = (id, style = '', cls = '') => `<div class="cov ${cls}" style="${style}"><span class="ph">${ic('disc', 26)}</span>${id ? `<img alt="" data-t="${esc(id)}" ${thumbNow(id) ? `class="in-view" src="${thumbNow(id)}"` : ''}>` : ''}</div>`;
-export const small = (r, s = 52) => cover(r?.photo ? r.id : '', `width:${s}px;border-radius:5px`);
+/* A record without a photo shows itself: one colour for each label, with its catalogue number. */
+const PAPER = ['#3f5a73', '#6b4a63', '#4c6350', '#75603a', '#50507e', '#7a4545', '#3d6668', '#5d5a54'];
+function drawn(r) {
+  const by = (r.label || r.artist || '').toLowerCase(), col = PAPER[[...by].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % PAPER.length], all = (r.cat || '').split(',')[0].trim(), t = all.length > 13 ? all.slice(0, 12) + '…' : all;
+  return `<svg class="rec" aria-hidden="true" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="#0c0b0d"/><g fill="none" stroke="#3a353b" stroke-width=".9"><circle cx="50" cy="50" r="42"/><circle cx="50" cy="50" r="38"/><circle cx="50" cy="50" r="34"/></g><circle cx="50" cy="50" r="29" fill="${col}"/><text x="50" y="42" text-anchor="middle" font-size="${Math.min(11.5, 74 / Math.max(1, t.length)).toFixed(1)}">${esc(t)}</text><circle cx="50" cy="51" r="3" fill="#0c0b0d"/></svg>`;
+}
+/* Takes a record, or the id of a photo. */
+export const cover = (x, style = '', cls = '') => { const id = typeof x === 'string' ? x : x?.photo ? x.id : ''; return `<div class="cov ${cls}" style="${style}">${!id && x?.title ? drawn(x) : `<span class="ph">${ic('disc', 26)}</span>`}${id ? `<img alt="" data-t="${esc(id)}" ${thumbNow(id) ? `class="in-view" src="${thumbNow(id)}"` : ''}>` : ''}</div>`; };
+export const small = (r, s = 52) => cover(r, `width:${s}px;border-radius:5px`);
 export const stickers = (ids, s = 20, max = 4) => { const m = M(ids); return m.length ? `<div class="stk">${m.slice(0, max).map(x => dot(x, s)).join('')}</div>` : ''; };
 export const dots = (ids, s = 14, max = 4) => { const m = M(ids); return m.length ? `<span class="dots">${m.slice(0, max).map(x => dot(x, s)).join('')}</span>` : ''; };
 export function fill(el) {
@@ -17,7 +24,7 @@ export function grid(box, recs, { tap, picked } = {}) {
     const b = document.createElement('button'), bpm = bpmOf(r), on = picked?.(r.id); b.type = 'button'; b.className = 'cell'; b.dataset.r = r.id;
     b.style.cssText = `width:${w}px;transform:translate(${(i % cols) * (w + gap)}px,${Math.floor(i / cols) * rh}px)`;
     if (picked) b.setAttribute('aria-pressed', !!on);
-    b.innerHTML = `<div class="cw">${cover(r.photo ? r.id : '')}${stickers(r.moods, Math.round(w * .24), 3)}${bpm ? `<span class="tag num">${Math.round(bpm)}</span>` : ''}${on ? `<span class="tick">${ic('check', 18)}</span>` : ''}</div><div class="t cut">${esc(r.title || 'Untitled')}</div><div class="a cut">${esc(r.artist) || '&nbsp;'}</div>`;
+    b.innerHTML = `<div class="cw">${cover(r)}${stickers(r.moods, Math.round(w * .24), 3)}${bpm ? `<span class="tag num">${Math.round(bpm)}</span>` : ''}${on ? `<span class="tick">${ic('check', 18)}</span>` : ''}</div><div class="t cut">${esc(r.title || 'Untitled')}</div><div class="a cut">${esc(r.artist) || '&nbsp;'}</div>`;
     return b;
   };
   const paint = () => {
