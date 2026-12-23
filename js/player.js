@@ -27,20 +27,72 @@ export async function resolveLink(l) {
 }
 export const openURL = l => l.type === 'yt' ? `https://www.youtube.com/watch?v=${l.id}${l.start ? `&t=${l.start}s` : ''}` : l.url;
 
-export function embed(box, l, onError) {
-  const f = document.createElement('iframe');
-  f.title = l.type === 'yt' ? 'YouTube player' : 'SoundCloud player'; f.referrerPolicy = 'strict-origin-when-cross-origin';
-  f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'; f.allowFullscreen = true;
-  if (l.type === 'yt') {
-    const o = location.origin.startsWith('http') ? `&origin=${encodeURIComponent(location.origin)}` : '';
-    f.src = `https://www.youtube.com/embed/${encodeURIComponent(l.id)}?playsinline=1&autoplay=1&rel=0&enablejsapi=1${o}${l.start ? `&start=${l.start}` : ''}`;
-    const hear = e => {
-      if (e.source !== f.contentWindow || e.origin !== 'https://www.youtube.com') return;
-      try { const d = JSON.parse(e.data); if (d.event === 'onError') onError(([101, 150].includes(+d.info) ? 'The owner of this video does not let it play inside other apps.' : [100, 2].includes(+d.info) ? 'This video is gone or private.' : 'YouTube would not play this here.') + ` (YouTube code ${+d.info})`); } catch { }
-    };
-    f.onload = () => { f.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), 'https://www.youtube.com'); f.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'addEventListener', args: ['onError'], id: 1, channel: 'widget' }), 'https://www.youtube.com'); };
-    addEventListener('message', hear); box.replaceChildren(f); return () => { removeEventListener('message', hear); f.remove(); };
-  }
+/* SoundCloud gets a fresh player each time. YouTube's takes a second or more to build, so there is only one: it is made ready
+   while a record is open, stays in the page (#tv, laid over the space on the player screen) and is handed one video after another. */
+export function embed(box, l, tell) {
+  if (l.type === 'yt') return tv.show(box, l, tell);
+  tv.hush(); const f = document.createElement('iframe');
+  f.title = 'SoundCloud player'; f.referrerPolicy = 'strict-origin-when-cross-origin'; f.allow = 'autoplay; encrypted-media';
   f.src = `https://w.soundcloud.com/player/?url=${encodeURIComponent(l.url)}&auto_play=true&hide_related=true&show_comments=false&visual=true&color=%23ff7f50`;
   box.replaceChildren(f); return () => f.remove();
 }
+const soundcloud = method => document.querySelector('#pl iframe')?.contentWindow.postMessage(JSON.stringify({ method }), 'https://w.soundcloud.com');
+export const pausePlayer = () => { tv.pause(); soundcloud('pause'); };
+export const resumePlayer = () => { tv.resume(); soundcloud('play'); };
+
+const YT = 'https://www.youtube.com', LATE = 9000;
+const WHY = { 101: 'The owner of this video does not let it play inside other apps.', 150: 'The owner of this video does not let it play inside other apps.', 100: 'This video is gone or private.', 2: 'This video is gone or private.' };
+export const tv = {
+  f: null, ready: false, born: 0, id: '', bad: false, seen: '', want: null, armed: false, box: null, tell: null, playing: false, timers: [],
+  post(o) { this.f?.contentWindow?.postMessage(JSON.stringify({ id: 1, channel: 'widget', ...o }), YT); },
+  run(func, ...args) { this.post({ event: 'command', func, args }); },
+  build(l, auto) {
+    clearInterval(this.knock); this.f?.remove(); const f = this.f = document.createElement('iframe'); Object.assign(this, { ready: false, born: Date.now(), id: l.id, seen: l.id, want: null, bad: false });
+    f.title = 'YouTube player'; f.referrerPolicy = 'strict-origin-when-cross-origin'; f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'; f.allowFullscreen = true;
+    f.src = `${YT}/embed/${encodeURIComponent(l.id)}?playsinline=1&autoplay=${auto ? 1 : 0}&rel=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}${l.start ? `&start=${l.start}` : ''}`;
+    document.querySelector('#tv').replaceChildren(f);
+    this.knock = setInterval(() => this.post({ event: 'listening' }), 80); // asks until the player answers, which is sooner than its load event
+  },
+  /* Gets the player ready with a video, without starting it. */
+  warm(l) { if (l?.type === 'yt' && navigator.onLine !== false && (!this.f || !this.ready && Date.now() - this.born > LATE)) this.build(l, false); },
+  /* Call this right inside the tap: an iPhone only lets sound start as part of one. */
+  start(l) {
+    if (l?.type !== 'yt') return; this.armed = true; this.playing = false;
+    if (!this.f || !this.ready && Date.now() - this.born > LATE) return this.build(l, true);
+    if (!this.ready) { this.want = l; setTimeout(() => { if (this.want === l && !this.ready) this.build(l, true); }, 5000); return; }
+    if (this.id === l.id && !this.bad) return this.run('playVideo');
+    this.load(l);
+  },
+  load(l) { this.id = l.id; this.seen = ''; this.bad = false; this.run('loadVideoById', l.id, l.start || 0); },
+  show(box, l, tell) {
+    this.box = box; this.tell = tell; if (!this.armed) this.start(l); this.armed = false; this.place(); this.look();
+    this.timers.forEach(clearTimeout); this.timers = [setTimeout(() => this.place(), 90), setTimeout(() => this.place(), 400), setTimeout(() => { if (this.ready && !this.playing) this.say('tap'); }, 3500),
+      setTimeout(() => { if (this.box === box && !this.ready) { this.say('error', navigator.onLine === false ? 'You are offline, so the video cannot load.' : 'YouTube is taking long to answer. Check your internet.'); this.look(true); } }, LATE)];
+    return () => { if (this.box === box) this.box = this.tell = null; };
+  },
+  say(what, text) { if (this.box) this.tell?.(what, text); },
+  look(anyway) { document.querySelector('#tv').className = this.box ? this.ready || anyway ? 'on' : 'on soon' : ''; if (this.box && !this.playing) this.say(this.ready ? 'ready' : 'load'); },
+  place() {
+    if (!this.box?.isConnected) return; const a = this.box.getBoundingClientRect(), s = document.querySelector('#shell').getBoundingClientRect(), t = document.querySelector('#tv').style;
+    t.left = a.left - s.left + 'px'; t.top = a.top - s.top + 'px'; t.width = a.width + 'px'; t.height = a.height + 'px';
+  },
+  pause() { this.want = null; if (this.ready) this.run('pauseVideo'); },
+  resume() { if (this.box) this.run('playVideo'); },
+  /* No player screen is showing: the music stops, and the player waits out of sight. */
+  hush() { this.armed = false; this.box = this.tell = null; this.timers.forEach(clearTimeout); if (!this.f) return; if (this.ready) this.pause(); else { this.want = null; if (this.f.src.includes('autoplay=1')) { clearInterval(this.knock); this.f.remove(); this.f = null; } } this.playing = false; this.look(); },
+  hear(e) {
+    if (!this.f || e.source !== this.f.contentWindow || e.origin !== YT) return; let d; try { d = JSON.parse(e.data); } catch { return; }
+    if (d.event === 'onReady' && !this.ready) {
+      this.ready = true; clearInterval(this.knock); for (const x of ['onError', 'onStateChange']) this.run('addEventListener', x);
+      const w = this.want; this.want = null; if (w) { if (w.id === this.id && !this.bad) this.run('playVideo'); else this.load(w); } this.look();
+    }
+    const v = d.info?.videoData?.video_id; if (v) this.seen = v;
+    if (d.event === 'onError' && this.seen === this.id) { // an error that comes before the new video is named belongs to the one before it
+      this.bad = true; this.say('error', `${WHY[+d.info] || 'YouTube would not play this here.'} (YouTube code ${+d.info})`); }
+    const st = d.event === 'onStateChange' ? d.info : d.info?.playerState; if (st === undefined) return;
+    if (st === 1 && !this.box && !this.armed) return this.run('pauseVideo'); // started late, after its screen was left
+    const was = this.playing; this.playing = st === 1; if (this.playing !== was && this.playing) this.say('play');
+  }
+};
+addEventListener('message', e => tv.hear(e));
+addEventListener('resize', () => { tv.place(); setTimeout(() => tv.place(), 120); });

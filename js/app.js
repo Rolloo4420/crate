@@ -13,6 +13,7 @@ import * as crates from './screens/crates.js';
 import * as pairs from './screens/pairs.js';
 import * as collection from './screens/collection.js';
 import { wake } from './collection.js';
+import { tv } from './player.js';
 import * as safe from './screens/safe.js';
 
 const R = [
@@ -37,7 +38,7 @@ export async function render(returning) {
   if (my !== seq) { s?.leave?.(); return; }
   if (!s) return go('/', true);
   cur = { ...s, path: p }; const el = view(), dock = $('#dock'); el.innerHTML = s.html; const f = $('.foot', el), tab = $('[data-tab]', el);
-  dock.replaceChildren(...(f ? [f] : [])); paintTabs(tab && !f ? tab.dataset.tab : ''); s.after?.(el);
+  dock.replaceChildren(...(f ? [f] : [])); paintTabs(tab && !f ? tab.dataset.tab : ''); if (!$('#pl')) tv.hush(); s.after?.(el);
   el.scrollTop = s.top ? 0 : from === p || returning || s.keep ? scrolls.get(p) || 0 : 0; setTimeout(refit, 60);
   if (from !== undefined && from !== p) { const h = $('h1', el); if (h) { h.tabIndex = -1; h.style.outline = 'none'; h.focus({ preventScroll: true }); document.title = h.textContent + (h.textContent === 'Crate' ? '' : ' · Crate'); } }
 }

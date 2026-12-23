@@ -34,7 +34,7 @@ img{display:block}
 svg{display:block;flex:none}
 #app{scroll-padding-top:calc(var(--top) + 76px);width:100%;max-width:560px;flex:1;min-height:0;position:relative;overflow:hidden auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}
 #app::-webkit-scrollbar{width:0}
-#dock{position:relative;width:100%;max-width:560px;flex:none}
+#dock{position:relative;z-index:6;width:100%;max-width:560px;flex:none}
 .page{display:flex;flex-direction:column;gap:16px;padding:calc(var(--top) + 8px) 18px 24px}
 .row{display:flex;align-items:center;gap:12px}
 .col{display:flex;flex-direction:column;gap:3px}
@@ -158,6 +158,10 @@ textarea.in{height:auto;min-height:92px;padding:12px 14px;line-height:1.45;resiz
 .cols .on{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--ink)}
 /* player */
 .player{position:relative;background:#0b0b0c;width:100%;aspect-ratio:16/9;min-height:210px}
+/* the one YouTube player: out of sight until a track plays, and dark until it has something to show */
+#tv{position:absolute;z-index:5;visibility:hidden;width:320px;height:210px;left:0;top:0}#tv.on{visibility:visible}#tv.soon{visibility:hidden}
+#tv iframe{width:100%;height:100%;border:0;display:block;background:#0b0b0c}
+.player .spin{position:absolute;inset:0;margin:auto}
 .player iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 .vid{display:flex;align-items:center;gap:12px;width:100%;padding:10px;border-radius:14px;background:var(--sf)}
 .vid.on{background:var(--sf2);box-shadow:inset 0 0 0 2px var(--ink)}
