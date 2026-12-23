@@ -1,4 +1,4 @@
-import { $, $$, plural, here, view, esc, ic, dot, ib, btn, head, field, seg, toast, uid, ask, closeSheet, openSheet, sheetHead } from '../ui.js';
+import { $, $$, plural, here, view, esc, ic, dot, ib, btn, head, field, seg, li, toast, uid, ask, closeSheet, openSheet, sheetHead } from '../ui.js';
 import * as db from '../db.js';
 import { S, blank, newTrack, saveRecord, sides, sideOf, cleanBpm, moods, thumbBlob, norm, list, M } from '../store.js';
 import { makePhoto, loadImage } from '../photo.js';
@@ -109,9 +109,30 @@ const LOOK = {
   deejay: ['deejay.de', q => q ? `https://www.deejay.de/${q}` : 'https://www.deejay.de/'],
   beatport: ['Beatport', q => q ? `https://www.beatport.com/search?q=${q}` : 'https://www.beatport.com/']
 };
-export function find() {
-  if (!use(N)) return null; let hits = [], sel = -1, info = null, run = 0;
-  const cardHTML = () => { const h = hits[sel] || {}; return `<div class="row" style="gap:16px;align-items:flex-start"><div style="width:112px">${D.pic ? myCover(112) : info?.image || h.thumb ? `<div class="cov"><img class="in-view" alt="" src="${esc(info?.image || h.thumb)}" referrerpolicy="no-referrer"></div>` : cover('')}</div><div class="col grow">${info ? `<span class="fam" style="font-size:21px">${esc(info.title)}</span><span style="font-size:16px" class="mut">${esc(info.artist)}</span><span class="mut sm" style="margin-top:6px">${esc([info.label, info.cat].filter(Boolean).join(', '))}</span><span class="mut sm">${esc([info.year, info.format, plural(info.tracks.length, "track")].filter(Boolean).join(', '))}</span>` : '<div class="spin" style="margin-top:36px"></div>'}</div></div>
+/* Look a saved record up again. What it finds goes into the edit screen, to check before saving. */
+export function rescanSheet(id, before) {
+  const step = to => async () => { if (before && !await before(to)) return; fromEdit = !!before; await closeSheet(); go(to + id, !!before); };
+  openSheet(`${sheetHead('Rescan this record')}<div>${li('search', 'Title, tracks and genre', 'Looks the record up online', 'data-a="info"')}${li('mic', 'BPM and key', 'Listens while you play the record', 'data-a="ear"')}</div>`, { info: step('/rescan/'), ear: step('/analyse/') });
+}
+let fromEdit = false;
+const looksLikeNumber = s => /^[\p{L}]{1,12}[\s\-_.]*\d{1,6}[\p{L}]{0,3}$/u.test(s.trim());
+export function rescan({ id }) {
+  const r = S.records.get(id); if (!r) return null; E = fresh(r); use(E);
+  const e = E.rec; if (findFor !== id) { findFor = id; findQ = e.cat || (looksLikeNumber(e.title) ? e.title : [e.artist, e.title].filter(Boolean).join(' - ')) || e.barcode; }
+  const s = findScreen(false), leave = s.leave; s.leave = () => { leave(); if (!['/edit/', '/rescan/'].some(p => here() === p + id) && here() !== '/autofill') { findFor = null; E = null; } };
+  if (fromEdit) s.back = () => { fromEdit = false; go('/edit/' + id, true); }; return s;
+}
+/* Found tracks take the place of what was typed, but keep each track's own BPM, key, stickers and link. */
+function mergeTracks(old, found) {
+  const left = [...old], take = f => { const i = left.findIndex(f); return i < 0 ? null : left.splice(i, 1)[0]; }, got = found.map(t => [t, take(o => o.title.trim() && norm(o.title).trim() === norm(t.title).trim())]);
+  const out = got.map(([t, o]) => { o = o || take(x => x.pos && x.pos.toUpperCase() === t.pos.toUpperCase()); return { ...(o || newTrack(t.pos)), pos: t.pos, title: t.title }; });
+  return [...out, ...left.filter(o => o.title.trim() || o.bpm || o.key || o.link || o.moods.length)];
+}
+let findFor = null;
+export function find() { findFor = null; return use(N) ? findScreen(true) : null; }
+function findScreen(isNew) {
+   let hits = [], sel = -1, info = null, run = 0;
+  const cardHTML = () => { const h = hits[sel] || {}; return `<div class="row" style="gap:16px;align-items:flex-start"><div style="width:112px">${D.pic || D.rec.photo ? myCover(112) : info?.image || h.thumb ? `<div class="cov"><img class="in-view" alt="" src="${esc(info?.image || h.thumb)}" referrerpolicy="no-referrer"></div>` : cover('')}</div><div class="col grow">${info ? `<span class="fam" style="font-size:21px">${esc(info.title)}</span><span style="font-size:16px" class="mut">${esc(info.artist)}</span><span class="mut sm" style="margin-top:6px">${esc([info.label, info.cat].filter(Boolean).join(', '))}</span><span class="mut sm">${esc([info.year, info.format, plural(info.tracks.length, "track")].filter(Boolean).join(', '))}</span>` : '<div class="spin" style="margin-top:36px"></div>'}</div></div>
     ${info?.tracks.length ? `<div class="card" style="padding:4px 16px;gap:0">${info.tracks.map((t, i, a) => `<div class="track" style="min-height:46px${i === a.length - 1 ? ';border:0' : ''}"><span class="p">${esc(t.pos)}</span><span class="n">${esc(t.title)}</span></div>`).join('')}</div>` : ''}`; };
   const others = () => hits.length > (sel < 0 ? 0 : 1) ? `<div class="lab">${sel < 0 ? 'Closest matches' : 'Other matches'}</div><div role="radiogroup">${hits.map((h, i) => i === sel ? '' : `<button type="button" class="li" role="radio" aria-checked="false" data-a="sel" data-v="${i}" style="min-height:58px"><span class="col grow"><span class="b cut">${esc(h.name)}</span><span class="mut sm">${esc([h.sub, h.cat].filter(Boolean).join(' · '))}</span></span><span style="width:26px;height:26px;border-radius:50%;border:2px solid var(--mut)"></span></button>`).join('')}</div>` : '';
   const show = (h, foot = '') => { const r = $('#res'); if (!r) return; r.innerHTML = h + elsewhere(); $('#ft').innerHTML = (foot || '') + btn(hits.length ? 'None of these, type it' : 'Type it myself', 'type', 'ghost'); };
@@ -139,16 +160,18 @@ export function find() {
     catch (e) { if (my === run) show(`<div class="empty" style="padding:24px 0"><p class="mut lg">${esc(e.message)}</p>${btn('Try again', 'go', 'ghost s', '', 'style="width:auto"')}</div>`); }
   };
   return {
-    html: `<main class="page foot2">${head(findQ ? 'Is this the one?' : 'Fill it in for me', true, ib('bar', 'Scan barcode', 'data-a="scan"'))}
+    html: `<main class="page foot2">${head(findQ ? 'Is this the one?' : 'Fill it in for me', true, isNew ? ib('bar', 'Scan barcode', 'data-a="scan"') : '')}
     <form class="row" style="gap:10px"><input class="in grow" id="q" style="height:50px" aria-label="Barcode, catalogue number or title" placeholder="Catalogue no., barcode or title" value="${esc(findQ)}" autocomplete="off" autocapitalize="off" enterkeyhint="search"><button class="btn" style="width:auto;min-height:50px;border-radius:12px">Find</button></form>
-    <div id="res" class="col" style="gap:16px"><div class="row" style="gap:16px;align-items:flex-start">${D.pic ? myCover(112) : ''}<p class="mut grow">The catalogue number is printed on the spine and the record's label, like <b>NV 007</b>. It gives the best match.</p></div>${elsewhere()}</div></main><div class="foot" id="ft">${btn('Type it myself', 'type', 'ghost')}</div>`,
-    after: el => { $('form', el).onsubmit = e => { e.preventDefault(); goFind(); }; const aim = e => { const a = e.target.closest('[data-look]'); if (a) a.href = LOOK[a.dataset.look][1](encodeURIComponent($('#q').value.trim() || findQ)); }; $('main', el).addEventListener('pointerdown', aim); $('main', el).addEventListener('click', aim); if (findQ) goFind(); }, leave: () => run++,
+    <div id="res" class="col" style="gap:16px"><div class="row" style="gap:16px;align-items:flex-start">${D.pic || D.rec.photo ? myCover(112) : ''}<p class="mut grow">The catalogue number is printed on the spine and the record's label, like <b>NV 007</b>. It gives the best match.</p></div>${elsewhere()}</div></main><div class="foot" id="ft">${btn('Type it myself', 'type', 'ghost')}</div>`,
+    after: el => { fill(el); $('form', el).onsubmit = e => { e.preventDefault(); goFind(); }; const aim = e => { const a = e.target.closest('[data-look]'); if (a) a.href = LOOK[a.dataset.look][1](encodeURIComponent($('#q').value.trim() || findQ)); }; $('main', el).addEventListener('pointerdown', aim); $('main', el).addEventListener('click', aim); if (findQ) goFind(); }, leave: () => run++,
     acts: {
-      paste, go: goFind, sel: b => { view().scrollTop = 0; pick(+b.dataset.v); }, scan: () => go('/add'), type: () => go('/add/details'),
+      paste, go: goFind, sel: b => { view().scrollTop = 0; pick(+b.dataset.v); }, scan: () => go('/add'), type: () => isNew ? go('/add/details') : go('/edit/' + D.rec.id, true),
       yes: async () => {
         const r = D.rec, d = info; const got = { title: d.title, artist: d.artist, label: d.label, cat: d.cat, year: d.year, genre: d.genre, format: d.format };
-        for (const k in got) if (got[k] || !d.pasted) r[k] = got[k]; r.videos = d.videos || []; r.ref = d.url ? { src: d.src, id: String(d.id || ''), url: d.url } : null;
-        if (d.tracks.length) r.tracks = d.tracks.map(t => ({ ...newTrack(t.pos), title: t.title })); await keep('/add/details'); go('/add/details');
+        for (const k in got) if (got[k] || (isNew && !d.pasted)) r[k] = got[k]; if (isNew || d.videos?.length) r.videos = d.videos || []; if (d.url || isNew) r.ref = d.url ? { src: d.src, id: String(d.id || ''), url: d.url } : null;
+        if (d.tracks.length) r.tracks = isNew ? d.tracks.map(t => ({ ...newTrack(t.pos), title: t.title })) : mergeTracks(r.tracks, d.tracks);
+        if (!isNew) { await go('/edit/' + r.id, true); return toast('Filled in. Check it, then save.'); }
+        await keep('/add/details'); go('/add/details');
       }
     }
   };
@@ -158,8 +181,9 @@ const nextPos = (rec, side) => side + (Math.max(0, ...rec.tracks.filter(t => sid
 function detailsScreen(isNew) {
   const r = D.rec, sideHTML = ([k, ts], i) => `<div class="row"><h2 class="grow">${k ? 'Side ' + esc(k) : 'Tracks'}</h2>${i === 0 ? '<span class="mut sm center" style="width:70px">BPM</span>' : ''}</div>${ts.map(t => `<div class="row" style="gap:8px" data-t="${esc(t.id)}"><input class="in" data-f="pos" aria-label="Position" value="${esc(t.pos)}" maxlength="6" style="width:50px;padding:0 4px;text-align:center;border-color:transparent;color:var(--mut)" autocapitalize="characters"><input class="in grow" data-f="title" aria-label="${esc(t.pos)} title" placeholder="Track name" value="${esc(t.title)}" autocomplete="off"><input class="in bpm num" data-f="bpm" aria-label="${esc(t.pos)} BPM" inputmode="decimal" placeholder="BPM" value="${t.bpm || ''}"></div>`).join('')}<button type="button" class="link sm" style="margin:-8px 0" data-a="track" data-v="${esc(k)}">${ic('plus', 18)}Add a track${k ? ' to side ' + esc(k) : ''}</button>`;
   const more = r.label || r.cat || r.year || r.genre || r.barcode;
-  const read1 = el => { $$('[data-t]', el).forEach(x => { const t = r.tracks.find(y => y.id === x.dataset.t); if (!t) return; t.pos = $('[data-f=pos]', x).value.trim().toUpperCase(); t.title = $('[data-f=title]', x).value; t.bpm = cleanBpm($('[data-f=bpm]', x).value); }); for (const k of ['title', 'artist', 'label', 'cat', 'year', 'genre', 'barcode']) r[k] = $('#' + k, el).value.trim(); };
+  const read1 = el => { $$('[data-t]', el).forEach(x => { const t = r.tracks.find(y => y.id === x.dataset.t); if (!t) return; t.pos = $('[data-f=pos]', x).value.trim().toUpperCase(); t.title = $('[data-f=title]', x).value; const b = cleanBpm($('[data-f=bpm]', x).value); if (b !== t.bpm) { t.bpm = b; delete t.at; } }); for (const k of ['title', 'artist', 'label', 'cat', 'year', 'genre', 'barcode']) r[k] = $('#' + k, el).value.trim(); };
   const app = () => $('#app'); let t;
+  const dirty = () => { read1(app()); const j = x => JSON.stringify([x.title, x.artist, x.label, x.cat, x.year, x.genre, x.barcode, x.tracks.map(t => [t.pos, t.title, t.bpm])]); return !!D.pic || j(S.records.get(r.id)) !== j(r); };
   const check = () => {
     const bad = $$('.bpm', app()).find(i => i.value.trim() && !cleanBpm(i.value)); if (bad) { bad.focus(); toast('BPM should be a number from 40 to 300.'); return false; }
     read1(app()); if (!r.title) { $('#title').focus(); toast('Give the record a title first.'); return false; } return true;
@@ -168,9 +192,10 @@ function detailsScreen(isNew) {
     html: `<main class="page foot1" style="gap:15px">${head(isNew ? 'Details' : 'Edit record', true)}<div class="row" style="gap:14px;align-items:flex-end"><div class="grow col" style="gap:12px">${field('Title', 'title', r.title)}${field('Artist', 'artist', r.artist)}</div><button type="button" class="col center" style="gap:6px;align-items:center" data-a="photo">${myCover(112)}<span class="sm" style="text-decoration:underline">${D.pic || r.photo ? 'Change photo' : 'Add a photo'}</span></button></div>
     ${sides(r).map(sideHTML).join('')}<button type="button" class="link" data-a="side">${ic('plus', 20)}Add a side</button>
     <details ${more ? 'open' : ''}><summary class="b" style="min-height:44px;display:list-item;padding:10px 0;cursor:pointer">Label, year and genre</summary><div class="col" style="gap:12px;padding-top:4px"><div class="row" style="gap:10px">${field('Label', 'label', r.label)}${field('Catalogue no.', 'cat', r.cat)}</div><div class="row" style="gap:10px">${field('Year', 'year', r.year, 'inputmode="numeric" maxlength="4"')}${field('Genre', 'genre', r.genre)}</div>${field('Barcode', 'barcode', r.barcode, 'inputmode="numeric"')}</div></details>
-    <p class="mut xs">Leave a track name empty and it is dropped when you save.</p>${isNew ? '' : btn('Delete this record', 'del', 'none', 'trash')}</main><div class="foot">${isNew ? btn('Next: stickers', 'next') : btn('Save changes', 'save')}</div>`,
+    <p class="mut xs">Leave a track name empty and it is dropped when you save.</p>${isNew ? '' : btn('Rescan', 'scan', 'ghost', 'search') + btn('Delete this record', 'del', 'none', 'trash')}</main><div class="foot">${isNew ? btn('Next: stickers', 'next') : btn('Save changes', 'save')}</div>`,
     after: el => { fill(el); el.oninput = () => { clearTimeout(t); t = setTimeout(() => { if (D && $('#title')) { read1(el); keep('/add/details'); } }, 400); }; }, leave: () => { clearTimeout(t); app().oninput = null; if (D && $('#title')) { read1(app()); if (isNew) keep('/add/details'); } },
     acts: {
+      scan: () => rescanSheet(r.id, async to => { if (to === '/rescan/') { read1(app()); return true; } if (!dirty()) { await drop(); return true; } if (!check()) return false; await saveRecord(r, D.pic); await drop(); toast('Changes saved'); return true; }),
       photo: () => { pending = isNew ? null : { edit: r.id, d: history.state.d }; read1(app()); go('/add'); },
       track: b => { read1(app()); const s = b.dataset.v, x = newTrack(s ? nextPos(r, s) : String(r.tracks.length + 1)), at = r.tracks.findLastIndex(y => sideOf(y.pos) === s); r.tracks.splice(at + 1, 0, x); render().then(() => $(`[data-t="${x.id}"] [data-f=title]`)?.focus()); },
       side: () => { read1(app()); const used = sides(r).map(s => s[0]), k = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].find(c => !used.includes(c)) || 'Z'; const x = newTrack(k + '1'); r.tracks.push(x); render().then(() => $(`[data-t="${x.id}"] [data-f=title]`)?.focus()); },
@@ -178,11 +203,13 @@ function detailsScreen(isNew) {
       save: async () => { if (!check()) return; const id = r.id; await saveRecord(r, D.pic); await drop(); toast('Saved'); back('/record/' + id); },
       del: async () => { if (!await ask('Delete this record?', `${esc(r.title)} will also leave any crate it is in. A backup you made earlier still has it.`, 'Delete it', true)) return; const { deleteRecord } = await import('../store.js'); await deleteRecord(r.id); await drop(); await go('/', true); toast('Deleted'); }
     },
-    back: isNew ? undefined : async () => { read1(app()); const o = S.records.get(r.id); const j = x => JSON.stringify([x.title, x.artist, x.label, x.cat, x.year, x.genre, x.barcode, x.tracks.map(t => [t.pos, t.title, t.bpm])]); if ((D.pic || j(o) !== j(r)) && !await ask('Leave without saving?', 'Your changes to this record would be lost.', 'Leave', true)) return; await drop(); back('/record/' + r.id); }
+    back: isNew ? undefined : async () => { if (dirty() && !await ask('Leave without saving?', 'Your changes to this record would be lost.', 'Leave', true)) return; await drop(); back('/record/' + r.id); }
   };
 }
+/* keeps edits in progress, unless the record was saved somewhere else since */
+const fresh = r => E?.kind === 'edit' && E.rec.id === r.id && E.rec.updated === r.updated ? E : { rec: structuredClone(r), pic: null, kind: 'edit' };
 export function details() { return use(N) ? detailsScreen(true) : null; }
-export function edit({ id }) { const r = S.records.get(id); if (!r) return null; if (E?.kind !== 'edit' || E.rec.id !== id) E = { rec: structuredClone(r), pic: null, kind: 'edit' }; use(E); return detailsScreen(false); }
+export function edit({ id }) { const r = S.records.get(id); if (!r) return null; E = fresh(r); use(E); return detailsScreen(false); }
 
 let tid = null;
 function stickerScreen(isNew) {

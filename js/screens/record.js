@@ -8,8 +8,9 @@ import * as drive from '../drive.js';
 import { PREVIEW } from '../config.js';
 import { go, back, render } from '../app.js';
 import { crateSheet } from './crates.js';
+import { rescanSheet } from './add.js';
 
-const trackRow = (r, t, playing) => `<div class="track"><span class="p">${esc(t.pos)}</span><button type="button" class="n" data-go="/stickers/${esc(r.id)}/${esc(t.id)}" aria-label="${esc(t.title || 'Untitled')}, change stickers">${esc(t.title || 'Untitled')}</button>${dots(t.moods)}<span class="bpm num">${t.bpm || ''}</span><button type="button" class="play" data-a="play" data-v="${esc(t.id)}" aria-label="${playing ? 'Playing' : t.link ? 'Play' : 'Find and play'} ${esc(t.title)}" ${t.link ? '' : 'style="color:var(--mut)"'}>${ic(playing ? 'pause' : 'play', 20)}</button></div>`;
+const trackRow = (r, t, playing) => `<div class="track"><span class="p">${esc(t.pos)}</span><button type="button" class="n" data-go="/stickers/${esc(r.id)}/${esc(t.id)}" aria-label="${esc(t.title || 'Untitled')}, change stickers">${esc(t.title || 'Untitled')}</button>${dots(t.moods)}<span class="bpm num">${t.bpm || ''}${t.key ? `<span class="mut sm" style="display:block">${esc(t.key)}</span>` : ''}</span><button type="button" class="play" data-a="play" data-v="${esc(t.id)}" aria-label="${playing ? 'Playing' : t.link ? 'Play' : 'Find and play'} ${esc(t.title)}" ${t.link ? '' : 'style="color:var(--mut)"'}>${ic(playing ? 'pause' : 'play', 20)}</button></div>`;
 const playAct = r => b => { const t = r.tracks.find(x => x.id === b.dataset.v); return go(`/${t.link ? 'play' : 'link'}/${r.id}/${t.id}`); };
 
 export function main({ id }) {
@@ -20,7 +21,7 @@ export function main({ id }) {
     html: `<div class="hero">${ib('back', 'Back', 'data-back')}<div class="sleeve">${vinyl}${cover(r.photo ? r.id : '')}${stickers(r.moods, 34, 5)}</div>${ib('edit', 'Edit record', `data-go="/edit/${esc(id)}"`)}</div>
     <main class="page" style="padding-top:18px;gap:4px"><h1 style="font-size:28px;overflow-wrap:anywhere">${esc(r.title || 'Untitled')}</h1><p class="mut">${[esc(r.artist), esc(line)].filter(Boolean).join('. ')}</p>
     ${[r.genre, r.cat].some(Boolean) ? `<p class="mut sm">${esc([r.genre, r.cat].filter(Boolean).join(', '))}</p>` : ''}
-    <div class="row" style="gap:10px;margin:12px 0 10px">${btn('Add to crate', 'crate', 's', 'crate')}${btn('Stickers', 'st', 'ghost s', 'mood')}</div>
+    <div class="row" style="gap:10px;margin:12px 0 10px">${btn('Add to crate', 'crate', 's', 'crate')}${btn('Stickers', 'st', 'ghost s', 'mood')}</div>${btn('Rescan', 'scan', 'ghost s', 'search')}
     ${r.loc === 'away' ? `<p class="mut sm row" style="margin-bottom:8px">${ic('box', 18)}<span id="aw">Packed away. The sharp photo is in your backup.</span></p>` : ''}
     ${r.tracks.length ? sides(r).map(([k, ts], i) => `<h2 style="margin-top:${i ? 14 : 4}px">${k ? 'Side ' + esc(k) : 'Tracks'}</h2>${ts.map(t => trackRow(r, t)).join('')}`).join('') : `<p class="mut" style="margin:8px 0">No tracks yet.</p>${btn('Add the tracks', 'ed', 'ghost s')}`}
     ${r.ref ? `<p class="mut xs" style="margin-top:14px">Release data from <a href="${esc(r.ref.url)}" target="_blank" rel="noopener" style="color:inherit">${src}</a></p>` : ''}</main>${tabs('Shelf')}`,
@@ -30,7 +31,7 @@ export function main({ id }) {
       const i = $('.sleeve img', el); if (b && !dead && i) { url = URL.createObjectURL(b); const f = new Image(); f.src = url; await f.decode().catch(() => { }); if (!dead) { i.onload = () => i.classList.add('in-view'); i.src = url; } }
     },
     leave: () => { dead = true; if (url) setTimeout(() => URL.revokeObjectURL(url), 1000); },
-    acts: { play: playAct(r), st: () => go('/stickers/' + id), ed: () => go('/edit/' + id), crate: () => crateSheet(id) }
+    acts: { play: playAct(r), st: () => go('/stickers/' + id), ed: () => go('/edit/' + id), scan: () => rescanSheet(id), crate: () => crateSheet(id) }
   };
 }
 
@@ -40,7 +41,7 @@ export function play({ id, tid }) {
     top: true,
     html: `<main><div class="row" style="padding:calc(var(--top) + 8px) 18px 12px">${ib('back', 'Back', 'data-back')}<div class="col grow"><h1 class="cut" style="font-size:18px">${esc(t.title || 'Untitled')}</h1><span class="mut sm cut">${esc(r.title)}, ${esc(t.pos)}</span></div></div>
     <div class="player" id="pl" ${t.link.type === 'sc' ? 'style="aspect-ratio:auto;height:300px"' : ''}></div><div class="page" style="padding-top:16px;gap:14px">
-    <p id="er" class="card" hidden></p><div class="row" style="gap:14px">${dots(t.moods, 24)}<span class="grow">${esc(M(t.moods).map(m => m.name).join(', ')) || '<span class="mut">No stickers on this track</span>'}</span>${t.bpm ? `<span class="b lg num">${t.bpm} BPM</span>` : ''}</div>
+    <p id="er" class="card" hidden></p><div class="row" style="gap:14px">${dots(t.moods, 24)}<span class="grow">${esc(M(t.moods).map(m => m.name).join(', ')) || '<span class="mut">No stickers on this track</span>'}</span>${t.bpm ? `<span class="b lg num">${t.bpm} BPM${t.key ? ` &nbsp;${esc(t.key)}` : ''}</span>` : ''}</div>
     <div class="row" style="gap:10px">${btn('Stickers', 'st', 'ghost s', 'mood')}${btn('Change link', 'ln', 'ghost s', 'link')}</div>
     <a class="link sm mut" href="${esc(openURL(t.link))}" target="_blank" rel="noopener">Open in ${t.link.type === 'yt' ? 'YouTube' : 'SoundCloud'}</a>
     <h2>On this record</h2><div style="margin-top:-10px">${r.tracks.map(x => trackRow(r, x, x.id === tid)).join('')}</div></div></main>`,

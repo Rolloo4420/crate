@@ -16,4 +16,5 @@ A phone app for a DJ's vinyl collection. Plain HTML, CSS and JavaScript modules:
 | `js/screens/` | the screens |
 
 Stage 2 (Analyse BPM and key, mix suggestions) is not built yet.
+- `js/listen.js` works out BPM and key from the microphone, on the phone. Measured on 71 GiantSteps tracks; the key is a best guess.
 - Lookup never fills in an unsure match. Bandcamp and Beatport refuse automated reading and no shop lets another web page read it, so Crate opens their search and reads what is pasted back (`js/paste.js`).

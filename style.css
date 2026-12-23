@@ -180,3 +180,5 @@ input[type=date].in{display:block;text-align:left;min-width:0}
 .spin{width:26px;height:26px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--o);animation:sp 1s linear infinite;margin:0 auto}
 @keyframes sp{to{transform:rotate(1turn)}}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition:none!important}.spin{animation-duration:2s!important}}
+.wave{display:flex;align-items:center;gap:4px;height:120px;margin:24px 0 6px}
+.wave i{flex:1;height:100%;border-radius:3px;background:var(--ink);transform:scaleY(.05);transition:transform .08s linear}
