@@ -1,4 +1,4 @@
-import { $, here, view, paintTabs, sheetState, dropSheet, closeSheet, toast, btn } from './ui.js';
+import { $, here, view, paintTabs, sheetState, dropSheet, closeSheet, toast, afterIntro, btn } from './ui.js';
 import { watchFit, refit } from './screenfit.js';
 import * as store from './store.js';
 import * as db from './db.js';
@@ -76,7 +76,7 @@ export function fail(x) {
   safe.boot(); wake();
   if (!PREVIEW && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
     const had = !!navigator.serviceWorker.controller; let once = false;
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !once) { once = true; location.reload(); } });
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !once) { once = true; afterIntro(() => location.reload()); } });
     navigator.serviceWorker.register('sw.js').then(r => {
       const offer = w => toast('A new version of Crate is ready.', 'Update', () => w.postMessage('go'));
       /* just opened, so nothing is in progress: take a waiting version straight away */
