@@ -4,7 +4,7 @@ import { SPLIT_AT } from './config.js';
 
 export const DEFAULT_MOODS = [['warm', 'Warm-up', '#efc64a'], ['deep', 'Deep', '#4a78d8'], ['groove', 'Groovy', '#7fb04a'], ['peak', 'Peak', '#c92f45'], ['trip', 'Trippy', '#b56bd0'], ['close', 'Closing', '#36a79b']];
 /* Everything except photos lives in memory while the app is open. */
-export const S = { records: new Map(), moods: new Map(), crates: new Map(), shelves: new Map(), dels: {}, set: {} };
+export const S = { records: new Map(), moods: new Map(), crates: new Map(), shelves: new Map(), pairs: new Map(), dels: {}, set: {} };
 export const list = k => [...S[k].values()];
 export const moods = () => list('moods').sort((a, b) => a.order - b.order);
 export const M = ids => (ids || []).map(i => S.moods.get(i)).filter(Boolean);
@@ -13,7 +13,7 @@ let rev = 0; export const revision = () => rev; const changed = () => { rev++; c
 
 export async function load() {
   await db.openDB();
-  const [r, m, c, s, set, dels] = await Promise.all([db.all('records'), db.all('moods'), db.all('crates'), db.all('shelves'), db.get('kv', 'settings'), db.get('kv', 'dels')]);
+  const [r, m, c, s, set, dels, pairs] = await Promise.all([db.all('records'), db.all('moods'), db.all('crates'), db.all('shelves'), db.get('kv', 'settings'), db.get('kv', 'dels'), db.get('kv', 'pairs')]); for (const x of pairs || []) S.pairs.set(x.id, x);
   for (const x of r) S.records.set(x.id, x); for (const x of m) S.moods.set(x.id, x); for (const x of c) S.crates.set(x.id, x); for (const x of s) S.shelves.set(x.id, x);
   S.set = set || {}; S.dels = dels || {};
   if (!m.length && !S.set.started) DEFAULT_MOODS.forEach(([id, name, color], i) => S.moods.set(id, { id, name, color, order: i, updated: 1 }));
@@ -77,6 +77,29 @@ export async function deleteMood(id) {
 }
 export const crateRecords = c => c.items.map(i => ({ i, r: S.records.get(i.rid) })).filter(x => x.r);
 export const marksIn = c => crateRecords(c).reduce((n, { i, r }) => n + i.marks.filter(t => r.tracks.some(x => x.id === t)).length, 0);
+
+/* Mixes well with: two sides, each a record and, where one was chosen, a track. Kept as one list. A side whose record is gone is left out,
+   not deleted, so it is there again if the record comes back. A track that is gone counts as the whole record. */
+const side = x => { const r = S.records.get(x.rid); return r && { r, t: r.tracks.find(t => t.id === x.tid) || null }; };
+let byRec = null, byRev = -1;
+function matchIndex() {
+  if (byRec && byRev === rev) return byRec; byRec = new Map(); byRev = rev;
+  for (const p of [...S.pairs.values()].sort((a, b) => b.created - a.created)) {
+    const a = side(p.a), b = side(p.b); if (!a || !b) continue;
+    for (const [me, it] of [[a, b], [b, a]]) byRec.set(me.r.id, [...(byRec.get(me.r.id) || []), { p, mine: me.t, r: it.r, t: it.t }]);
+  }
+  return byRec;
+}
+export const matches = rid => matchIndex().get(rid) || [];
+/* tid null means the pairs saved for the whole record */
+export const matchesOf = (rid, tid) => matches(rid).filter(m => (m.mine?.id || null) === (tid || null));
+export async function writePairs(meta = true) { await db.put('kv', 'pairs', list('pairs')); if (meta) await setting({ meta: Date.now() }); changed(); }
+export async function addPair(a, b) {
+  const is = (x, y) => x.rid === y.rid && (x.tid || null) === (y.tid || null);
+  if (list('pairs').some(p => is(p.a, a) && is(p.b, b) || is(p.a, b) && is(p.b, a))) return false;
+  const now = Date.now(), p = { id: uid(), a: { rid: a.rid, tid: a.tid || null }, b: { rid: b.rid, tid: b.tid || null }, created: now, updated: now }; S.pairs.set(p.id, p); await writePairs(); return true;
+}
+export async function dropPair(id) { S.pairs.delete(id); S.dels[id] = Date.now(); await db.put('kv', 'dels', { ...S.dels }); await writePairs(); }
 
 /* pictures */
 const pack = async b => ({ type: b.type || 'image/jpeg', buf: await b.arrayBuffer() });

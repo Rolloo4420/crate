@@ -16,6 +16,7 @@ export default {
  "star": "<path d=\"M6 3h12v18l-6-5-6 5z\" fill=\"currentColor\"/>",
  "mark": "<path d=\"M6 3h12v18l-6-5-6 5z\"/>",
  "drag": "<path d=\"M5 9h14M5 15h14\"/>",
+ "pair": "<circle cx=\"8.500\" cy=\"12\" r=\"6\"/><circle cx=\"15.500\" cy=\"12\" r=\"6\"/>",
  "link": "<path d=\"M10 14a4 4 0 006 0l3-3a4 4 0 00-6-6l-1 1M14 10a4 4 0 00-6 0l-3 3a4 4 0 006 6l1-1\"/>",
  "cloud": "<path d=\"M7 18h10a4 4 0 001-7.9A6 6 0 006.500 9 4.500 4.500 0 007 18z\"/>",
  "file": "<path d=\"M6 3h8l4 4v14H6zM14 3v4h4\"/>",

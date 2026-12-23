@@ -1,6 +1,6 @@
 import { $, esc, ic, ib, btn, head, tabs, seg, vinyl, openSheet, closeSheet, sheetHead, sheetState, dayName, toast, today, plural } from '../ui.js';
 import { siteName } from '../paste.js';
-import { S, sides, M, photoBlob, saveRecord, list, saveThing, moods } from '../store.js';
+import { S, sides, M, photoBlob, saveRecord, list, saveThing, moods, matchesOf } from '../store.js';
 import { cover, stickers, dots, fill } from '../covers.js';
 import { parseLink, resolveLink, embed, openURL } from '../player.js';
 import { fit, findVideos } from '../lookup.js';
@@ -8,11 +8,12 @@ import { tracksNow } from '../collection.js';
 import * as drive from '../drive.js';
 import { PREVIEW } from '../config.js';
 import { go, back, render } from '../app.js';
+import { pill, pairSheet, pairStart, opened } from './pairs.js';
 import { crateSheet } from './crates.js';
 import { rescanSheet } from './add.js';
 
 /* In the player (playing is true or false) a track's name plays it. On the record page it opens the track's info. */
-const trackRow = (r, t, playing) => `<div class="track"><span class="p">${esc(t.pos)}</span><button type="button" class="n" ${playing === undefined ? `data-go="/stickers/${esc(r.id)}/${esc(t.id)}" aria-label="${esc(t.title || 'Untitled')}, info, stickers and note"` : `data-a="play" data-v="${esc(t.id)}" aria-label="Play ${esc(t.title || 'Untitled')}"`}>${esc(t.title || 'Untitled')}${t.note ? `<span class="mut" style="margin-left:7px;vertical-align:-3px;display:inline-block">${ic('note', 16)}</span>` : ''}</button>${dots(t.moods)}${t.bpm || t.key ? `<span class="bpm num">${t.bpm || ''}${t.key ? `<span class="mut sm" style="display:block">${esc(t.key)}</span>` : ''}</span>` : ''}<button type="button" class="hear" data-a="play" data-v="${esc(t.id)}" aria-label="${playing ? 'Playing' : 'Listen to'} ${esc(t.title)}">${ic(playing ? 'pause' : 'play', 20)}<span>${playing ? 'Playing' : 'Listen'}</span></button></div>`;
+const trackRow = (r, t, playing) => `<div class="track"><span class="p">${esc(t.pos)}</span><button type="button" class="n" ${playing === undefined ? `data-go="/stickers/${esc(r.id)}/${esc(t.id)}" aria-label="${esc(t.title || 'Untitled')}, info, stickers and note"` : `data-a="play" data-v="${esc(t.id)}" aria-label="Play ${esc(t.title || 'Untitled')}"`}>${esc(t.title || 'Untitled')}${t.note ? `<span class="mut" style="margin-left:7px;vertical-align:-3px;display:inline-block">${ic('note', 16)}</span>` : ''}</button>${pill(r, t)}${dots(t.moods)}${t.bpm || t.key ? `<span class="bpm num">${t.bpm || ''}${t.key ? `<span class="mut sm" style="display:block">${esc(t.key)}</span>` : ''}</span>` : ''}<button type="button" class="hear" data-a="play" data-v="${esc(t.id)}" aria-label="${playing ? 'Playing' : 'Listen to'} ${esc(t.title)}">${ic(playing ? 'pause' : 'play', 20)}<span>${playing ? 'Playing' : 'Listen'}</span></button></div>`;
 const outName = t => t.link?.type === 'sc' ? 'SoundCloud' : 'YouTube';
 const iPhone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 /* Hands the track to the YouTube app, where YouTube Premium keeps it playing with the screen locked. An iPhone Home Screen app
@@ -35,7 +36,7 @@ const playTrack = async (id, tid, replace) => {
 const playAct = r => b => playTrack(r.id, b.dataset.v);
 
 export function main({ id }) {
-  const r = S.records.get(id); if (!r) return null; let url, dead = false, unbar;
+  const r = S.records.get(id); if (!r) return null; opened(id); let url, dead = false, unbar;
   const line = [r.label, r.year].filter(Boolean).join(', '), src = siteName(r.ref?.src) || 'this page';
   return {
     keep: true,
@@ -45,6 +46,7 @@ export function main({ id }) {
     <div class="row" style="gap:10px;margin:12px 0 10px">${btn('Add to crate', 'crate', 's', 'crate')}${btn('Stickers', 'st', 'ghost s', 'mood')}</div>${btn('Rescan', 'scan', 'ghost s', 'search')}
     ${r.loc === 'away' ? `<p class="mut sm row" style="margin-bottom:8px">${ic('box', 18)}<span id="aw">Packed away. The sharp photo is in your backup.</span></p>` : ''}
     ${r.tracks.length ? sides(r).map(([k, ts], i) => `<h2 style="margin-top:${i ? 14 : 4}px">${k ? 'Side ' + esc(k) : 'Tracks'}</h2>${ts.map(t => trackRow(r, t)).join('')}`).join('') : `<p class="mut" style="margin:8px 0" id="tr">${r.bare && S.set.discogs ? 'Getting the tracks from Discogs…' : 'No tracks yet.'}</p>${btn('Add the tracks', 'ed', 'ghost s')}`}
+    <div style="margin-top:16px">${btn(matchesOf(id, null).length ? `This record mixes well with ${matchesOf(id, null).length}` : 'Add a record that mixes well', 'pair', 'ghost s', 'pair')}</div>
     ${r.ref ? `<p class="mut xs" style="margin-top:14px">${r.ref.src === 'discogs' ? 'Data provided by' : 'Release data from'} <a href="${esc(r.ref.url)}" target="_blank" rel="noopener" style="color:inherit">${src}</a></p>` : ''}</main>${tabs('Shelf')}`,
     after: async el => {
       fill(el); const pin = $('.pin', el), hero = $('.hero', el), h1 = $('h1', el), bar = () => { const edge = 60 + parseFloat(getComputedStyle(pin.firstElementChild).marginTop) - 8, top = el.getBoundingClientRect().top + edge; pin.classList.toggle('solid', hero.getBoundingClientRect().bottom < top + 2); pin.classList.toggle('named', h1.getBoundingClientRect().bottom < top + 6); }; el.addEventListener('scroll', bar, { passive: true }); unbar = () => el.removeEventListener('scroll', bar);
@@ -54,7 +56,7 @@ export function main({ id }) {
       const i = $('.sleeve img', el); if (b && !dead && i) { url = URL.createObjectURL(b); const f = new Image(); f.src = url; await f.decode().catch(() => { }); if (!dead) { i.onload = () => i.classList.add('in-view'); i.src = url; } }
     },
     leave: () => { dead = true; unbar?.(); if (url) setTimeout(() => URL.revokeObjectURL(url), 1000); },
-    acts: { play: playAct(r), st: () => go('/stickers/' + id), ed: () => go('/edit/' + id), scan: () => rescanSheet(id), crate: () => crateSheet(id) }
+    acts: { play: playAct(r), mix: b => pairSheet(id, b.dataset.v), pair: () => pairStart(id), st: () => go('/stickers/' + id), ed: () => go('/edit/' + id), scan: () => rescanSheet(id), crate: () => crateSheet(id) }
   };
 }
 
@@ -72,7 +74,7 @@ export function play({ id, tid }) {
     ${t.note ? `<div class="card h" style="align-items:flex-start">${ic('note', 20)}<span class="grow" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(t.note)}</span></div>` : ''}
     <h2>On this record</h2><div style="margin-top:-10px">${r.tracks.map(x => trackRow(r, x, x.id === tid)).join('')}</div></div></main>`,
     after: el => { if (PREVIEW) { $('#pl', el).innerHTML = '<div class="empty"><h2>Music plays here in the real app</h2><p class="mut">This look-around copy is not allowed to open the YouTube or SoundCloud player.</p></div>'; return; } stop = embed($('#pl', el), t.link, m => { const e = $('#er'); if (e) { e.hidden = false; e.innerHTML = `<span>${esc(m)}</span><span class="mut sm">Choose another link, or open it in YouTube.</span>`; } }); }, leave: () => stop?.(),
-    acts: { st: () => go(`/stickers/${id}/${tid}`), ln: () => go(`/link/${id}/${tid}`), out: b => openOut(r, r.tracks.find(x => x.id === b.dataset.v)), play: b => b.dataset.v === tid ? resume() : playTrack(id, b.dataset.v, true) }
+    acts: { mix: b => pairSheet(id, b.dataset.v), st: () => go(`/stickers/${id}/${tid}`), ln: () => go(`/link/${id}/${tid}`), out: b => openOut(r, r.tracks.find(x => x.id === b.dataset.v)), play: b => b.dataset.v === tid ? resume() : playTrack(id, b.dataset.v, true) }
   };
 }
 

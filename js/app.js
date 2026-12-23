@@ -10,6 +10,7 @@ import * as moods from './screens/moods.js';
 import * as record from './screens/record.js';
 import * as analyse from './screens/analyse.js';
 import * as crates from './screens/crates.js';
+import * as pairs from './screens/pairs.js';
 import * as collection from './screens/collection.js';
 import { wake } from './collection.js';
 import * as safe from './screens/safe.js';
@@ -20,7 +21,7 @@ const R = [
   ['/edit/:id', add.edit], ['/stickers/:id', add.recordStickers], ['/stickers/:id/:tid', add.recordStickers],
   ['/moods', moods.main], ['/mood/:id', moods.edit],
   ['/record/:id', record.main], ['/play/:id/:tid', record.play], ['/rescan/:id', add.rescan], ['/analyse/:id', analyse.main], ['/listen/:id/:tid', analyse.listen], ['/link/:id/:tid', record.link],
-  ['/crates', crates.main], ['/crate/:id', crates.crate], ['/crate/:id/fill', crates.fill], ['/crate/:id/ready', crates.ready], ['/crate/:id/order', crates.order],
+  ['/pair/:id/:tid', pairs.add], ['/crates', crates.main], ['/crate/:id', crates.crate], ['/crate/:id/fill', crates.fill], ['/crate/:id/ready', crates.ready], ['/crate/:id/order', crates.order],
   ['/more', safe.more], ['/backup', safe.backup], ['/restore', safe.restore], ['/health', safe.healthScreen], ['/shelves', safe.shelvesScreen], ['/split', safe.split], ['/pack/:id', safe.pack], ['/shelf/:id', safe.pickFor], ['/autofill', safe.autofill], ['/discogs', collection.main], ['/about', safe.about]
 ].map(([p, fn]) => { const keys = []; return { fn, keys, re: new RegExp('^' + p.replace(/:(\w+)/g, (_, k) => (keys.push(k), '([^/]+)')) + '$') }; });
 

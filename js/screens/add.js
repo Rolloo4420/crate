@@ -1,12 +1,13 @@
 import { $, $$, plural, here, view, esc, ic, dot, ib, btn, head, field, seg, li, toast, uid, ask, closeSheet, openSheet, sheetHead } from '../ui.js';
 import * as db from '../db.js';
-import { S, blank, newTrack, saveRecord, sides, sideOf, cleanBpm, moods, thumbBlob, norm, list, M } from '../store.js';
+import { S, blank, newTrack, saveRecord, sides, sideOf, cleanBpm, moods, thumbBlob, norm, list, M, matchesOf } from '../store.js';
 import { makePhoto, loadImage } from '../photo.js';
 import { find as lookup, details as getDetails, fromLink } from '../lookup.js';
 import { readPaste, siteName } from '../paste.js';
 import { read } from '../scan.js';
 import { stickers as onCover, cover, fill } from '../covers.js';
 import { go, back, render, fail } from '../app.js';
+import { pairSheet } from './pairs.js';
 import { keyName } from '../listen.js';
 import { FROM, source, withValues, hunt } from '../tempo.js';
 
@@ -217,11 +218,12 @@ export function edit({ id }) { const r = S.records.get(id); if (!r) return null;
 let tid = null, noteT;
 const sayFrom = s => FROM[s] ? FROM[s][0].toUpperCase() + FROM[s].slice(1) : '';
 function trackInfo(t) {
+  const n = matchesOf(D.rec.id, t.id).length;
   const cell = (label, value, sub, name) => `<button type="button" class="card" data-a="type" aria-label="${name}. Change it" style="flex:1;min-width:0;gap:2px;text-align:left;align-items:flex-start"><span class="mut sm">${label}</span><span class="fam num" style="font-size:30px;line-height:1.15">${value || '–'}</span><span class="mut xs">${sub}</span></button>`;
   const heard = t.at && (source(t, 'bpm') === 'mic' || source(t, 'key') === 'mic') ? `<p class="mut sm" style="margin-top:-8px">Heard at ${esc(t.at.rpm)}, pitch ${t.at.pitch > 0 ? '+' : ''}${t.at.pitch}%.</p>` : '';
   return `<div class="row" style="gap:10px;flex-wrap:wrap"><span class="mut">Mood</span>${t.moods.length ? M(t.moods).map(m => `<span class="row" style="gap:6px">${dot(m, 16)}<span class="b">${esc(m.name)}</span></span>`).join('') : '<span>None yet, pick a sticker below</span>'}</div>
     <div class="row" style="gap:12px;align-items:stretch">${cell('BPM', t.bpm, t.bpm ? sayFrom(source(t, 'bpm')) : 'Not known yet', `BPM ${t.bpm || 'not known'}`)}${cell('Key', esc(t.key || ''), t.key ? `${esc(keyName(t.key))}<br>${sayFrom(source(t, 'key'))}` : 'Not known yet', `Key ${t.key ? esc(t.key) : 'not known'}`)}</div>${heard}
-    ${btn('Rescan this track', 're', 'ghost', 'search')}`;
+    ${btn('Rescan this track', 're', 'ghost', 'search')}${S.records.has(D.rec.id) ? btn(n ? `Mixes well with ${n}` : 'Add a track that mixes well', 'mix', 'ghost', 'pair', `data-v="${esc(t.id)}"`) : ''}`;
 }
 /* Notes, BPM and key are kept at once. On a saved record that must not also save stickers still being tried out. */
 async function keepTrack(r, t, isNew) {
@@ -273,7 +275,7 @@ function stickerScreen(isNew) {
     after: el => { fill(el); const nt = $('#nt', el); if (nt) nt.oninput = () => { if (nt.value.trim()) tr.note = nt.value; else delete tr.note; clearTimeout(noteT); noteT = setTimeout(() => saveNote(r, isNew), 500); }; $('.chip.on', el)?.scrollIntoView({ block: 'nearest', inline: 'center' }); },
     leave: () => { clearTimeout(noteT); if (tr) saveNote(r, isNew); },
     acts: {
-      re: () => rescanTrack(r, tr, isNew), type: () => typeValues(r, tr, isNew),
+      mix: b => pairSheet(r.id, b.dataset.v), re: () => rescanTrack(r, tr, isNew), type: () => typeValues(r, tr, isNew),
       m: async b => { const o = tr || r, v = b.dataset.v; o.moods = o.moods.includes(v) ? o.moods.filter(x => x !== v) : [...o.moods, v]; const y = view().scrollTop; await render(); view().scrollTop = y; $(`.mg [data-v="${CSS.escape(v)}"]`)?.focus({ preventScroll: true }); keep('/add/stickers'); },
       mode: b => { tid = b.dataset.v === 'track' ? named[0].id : null; render(); }, tr: b => { tid = b.dataset.v; render(); }, new: () => { keep('/add/stickers'); go('/mood/new'); },
       save: async b => { b.disabled = true; try { await save(); if (isNew) { await go('/', true); view().scrollTop = 0; toast('On your shelf'); } else back('/'); } finally { b.disabled = false; } },
@@ -282,4 +284,4 @@ function stickerScreen(isNew) {
   };
 }
 export function stickers() { return use(N)?.rec.title ? stickerScreen(true) : null; }
-export function recordStickers({ id, tid: t }) { const r = S.records.get(id); if (!r) return null; if (E?.kind !== 'stick' || E.rec.id !== id) { E = { rec: structuredClone(r), pic: null, kind: 'stick' }; tid = t || null; } use(E); const s = stickerScreen(false), leave = s.leave; s.leave = () => { leave(); if (!/^\/(stickers|mood)\//.test(here())) E = null; }; return s; }
+export function recordStickers({ id, tid: t }) { const r = S.records.get(id); if (!r) return null; if (E?.kind !== 'stick' || E.rec.id !== id) { E = { rec: structuredClone(r), pic: null, kind: 'stick' }; tid = t || null; } use(E); const s = stickerScreen(false), leave = s.leave; s.leave = () => { leave(); if (!/^\/(stickers|mood|pair)\//.test(here())) E = null; }; return s; }

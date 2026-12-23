@@ -1,6 +1,6 @@
 /* What goes in a backup, how two copies are merged, and the backup file. */
 import * as db from './db.js';
-import { S, list, real, setting, photoBlob, thumbBlob, storePicture, putRecords, sideOf } from './store.js';
+import { S, list, real, setting, photoBlob, thumbBlob, storePicture, putRecords, sideOf, writePairs } from './store.js';
 import { Zip, readZip } from './zip.js';
 import { loadImage, thumbOf, sha } from './photo.js';
 
@@ -8,7 +8,7 @@ const PART = 1e8;
 const LOCAL = ['bk', 'loc', 'demo'];
 const strip = r => { const o = { ...r }; LOCAL.forEach(k => delete o[k]); return o; };
 const keep = k => list(k).filter(x => !x.demo).map(strip);
-export const snapshot = (recs = real()) => ({ app: 'crate', v: 1, made: Date.now(), records: recs.map(strip), moods: keep('moods'), crates: keep('crates').map(c => ({ ...c, items: c.items.filter(i => !S.records.get(i.rid)?.demo) })), shelves: keep('shelves'), split: S.set.split || null, dels: { ...S.dels } });
+export const snapshot = (recs = real()) => ({ app: 'crate', v: 1, made: Date.now(), records: recs.map(strip), moods: keep('moods'), crates: keep('crates').map(c => ({ ...c, items: c.items.filter(i => !S.records.get(i.rid)?.demo) })), shelves: keep('shelves'), pairs: list('pairs').filter(p => ![p.a, p.b].some(x => S.records.get(x.rid)?.demo)), split: S.set.split || null, dels: { ...S.dels } });
 
 /* Backups are files anyone could have edited, so every value is checked on the way in. */
 const str = (x, n = 300) => typeof x === 'string' ? x.slice(0, n) : typeof x === 'number' ? String(x) : '';
@@ -33,6 +33,7 @@ export function clean(d) {
     moods: objs(d.moods).map((m, i) => ({ id: m.id, name: str(m.name, 40) || 'Mood', color: color(m.color), order: Number.isFinite(m.order) ? m.order : i, updated: num(m.updated) })),
     crates: objs(d.crates).map(c => ({ id: c.id, name: str(c.name, 80) || 'Crate', date: /^\d{4}-\d\d-\d\d$/.test(c.date) ? c.date : '', created: num(c.created), updated: num(c.updated), items: (Array.isArray(c.items) ? c.items : []).filter(i => id(i?.rid)).map(i => ({ rid: i.rid, marks: ids(i.marks) })), order: Array.isArray(c.order) ? c.order.filter(o => id(o?.rid)).map(o => ({ rid: o.rid, tid: id(o.tid) })) : null })),
     shelves: objs(d.shelves).map((s, i) => ({ id: s.id, name: str(s.name, 80) || 'Shelf', key: str(s.key), color: color(s.color), order: Number.isFinite(s.order) ? s.order : i, packed: !!s.packed, updated: num(s.updated) })),
+    pairs: objs(d.pairs).filter(p => id(p.a?.rid) && id(p.b?.rid)).map(p => ({ id: p.id, a: { rid: p.a.rid, tid: id(p.a.tid) }, b: { rid: p.b.rid, tid: id(p.b.tid) }, created: num(p.created), updated: num(p.updated) })),
     dels: Object.fromEntries(Object.entries(d.dels && typeof d.dels === 'object' ? d.dels : {}).filter(([k, v]) => id(k) && Number.isFinite(v)))
   };
 }
@@ -49,11 +50,14 @@ export async function merge(d, { bring = false, saved = false } = {}) {
     const same = mine?.photo && mine.photo.sha === x.photo?.sha;
     recs.push({ ...x, loc: x.photo ? same ? mine.loc : 'pending' : undefined, ...(saved ? { bk: x.updated } : {}) }); if (!mine) added++;
   }
+  let moved = 0;
+  for (const x of d.pairs) { if (S.pairs.has(x.id) || (S.dels[x.id] || 0) >= x.updated && !bring) continue; delete S.dels[x.id]; S.pairs.set(x.id, x); moved++; }
   if (!bring) for (const [k, ts] of Object.entries(d.dels)) {
+    if (S.pairs.has(k)) { S.pairs.delete(k); moved++; }
     if ((S.dels[k] || 0) < ts) S.dels[k] = ts;
     for (const kind of ['moods', 'crates', 'shelves', 'records']) { const m = S[kind].get(k); if (m && !m.demo && m.updated <= ts) { S[kind].delete(k); ops.push([kind, k]); if (kind === 'records') ops.push(['photos', k], ['thumbs', k]); } }
   }
-  ops.push(['kv', 'dels', { ...S.dels }]); await db.write(ops); await putRecords(recs, false);
+  ops.push(['kv', 'dels', { ...S.dels }]); await db.write(ops); await putRecords(recs, false); if (moved) await writePairs(false);
   if (d.split && !S.set.split) await setting({ split: d.split });
   if (!S.set.started) { for (const m of S.moods.values()) await db.put('moods', m.id, m); await setting({ started: Date.now() }); }
   return { added, changed: recs.length };

@@ -17,14 +17,14 @@ export function fill(el) {
   for (const i of el.querySelectorAll('img[data-t]:not([src])')) thumbURL(i.dataset.t).then(u => { if (u && i.isConnected) { i.onload = () => i.classList.add('in-view'); i.src = u; } });
 }
 
-export function grid(box, recs, { tap, picked } = {}) {
+export function grid(box, recs, { tap, picked, match } = {}) {
   const gap = 8, cols = box.clientWidth >= 700 ? 6 : 4, w = Math.floor((box.clientWidth - gap * (cols - 1)) / cols), rh = w + 5 + 16 + 14 + 13, live = new Map();
   box.style.height = Math.ceil(recs.length / cols) * rh + 'px';
   const cell = (r, i) => {
     const b = document.createElement('button'), bpm = bpmOf(r), on = picked?.(r.id); b.type = 'button'; b.className = 'cell'; b.dataset.r = r.id;
     b.style.cssText = `width:${w}px;transform:translate(${(i % cols) * (w + gap)}px,${Math.floor(i / cols) * rh}px)`;
     if (picked) b.setAttribute('aria-pressed', !!on);
-    b.innerHTML = `<div class="cw">${cover(r)}${stickers(r.moods, Math.round(w * .24), 3)}${bpm ? `<span class="tag num">${Math.round(bpm)}</span>` : ''}${on ? `<span class="tick">${ic('check', 18)}</span>` : ''}</div><div class="t cut">${esc(r.title || 'Untitled')}</div><div class="a cut">${esc(r.artist) || '&nbsp;'}</div>`;
+    b.innerHTML = `<div class="cw">${cover(r)}${stickers(r.moods, Math.round(w * .24), 3)}${bpm ? `<span class="tag num">${Math.round(bpm)}</span>` : ''}${on ? `<span class="tick">${ic('check', 18)}</span>` : match?.(r.id) ? `<span class="mixes" role="img" aria-label="Mixes well with a record in the crate">${ic('pair', 16)}</span>` : ''}</div><div class="t cut">${esc(r.title || 'Untitled')}</div><div class="a cut">${esc(r.artist) || '&nbsp;'}</div>`;
     return b;
   };
   const paint = () => {

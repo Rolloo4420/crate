@@ -1,5 +1,5 @@
 import { $, $$, view, esc, ic, ib, btn, head, tabs, field, openSheet, closeSheet, sheetHead, today, dayName, plural, uid, ask, toast, li } from '../ui.js';
-import { S, list, crateRecords, marksIn, saveThing, deleteThing, filtered, M, moods } from '../store.js';
+import { S, list, crateRecords, marksIn, saveThing, deleteThing, filtered, M, moods, matches } from '../store.js';
 import { cover, small, dots, fill, grid } from '../covers.js';
 import { go, back, render } from '../app.js';
 import { fresh, moodChips, toggleMood, filterSheet, isOn } from './shelf.js';
@@ -36,11 +36,11 @@ export function crateSheet(rid) {
 
 let CF = null;
 export function fill_({ id }) {
-  const c = S.crates.get(id); if (!c) return null; if (CF?.id !== id) CF = { ...fresh(), id }; const { id: _, ...f } = CF; const recs = filtered(f); let stop; const n = () => plural(recsOf(c).length, 'record') + ' in the crate';
+  const c = S.crates.get(id); if (!c) return null; if (CF?.id !== id) CF = { ...fresh(), id }; const { id: _, ...f } = CF; const recs = filtered(f); let stop; const n = () => plural(recsOf(c).length, 'record') + ' in the crate', inside = r => c.items.some(i => i.rid === r), match = r => matches(r).some(m => inside(m.r.id)), hint = () => c.items.some(i => matches(i.rid).some(m => !inside(m.r.id)));
   return {
     keep: true,
-    html: `<main class="page foot1" style="gap:14px"><div class="stay">${head('Add to ' + esc(c.name), true, ib('filter', 'Filter', 'data-a="filter"', isOn(CF) ? 'on' : ''))}${moodChips(CF)}</div>${recs.length ? '<div class="grid"></div>' : `<div class="empty"><p class="mut lg">${S.records.size ? 'Nothing fits that filter.' : 'Your shelf is empty. Add some records first.'}</p></div>`}</main><div class="foot base"><div class="row"><span class="b grow" id="n" aria-live="polite">${n()}</span>${btn('Done', 'done', '', '', 'style="width:130px"')}</div></div>`,
-    after: el => { const g = $('.grid', el); if (g) stop = grid(g, recs, { picked: r => c.items.some(i => i.rid === r), tap: async (r, redraw) => { if (c.items.some(i => i.rid === r)) { c.items = c.items.filter(i => i.rid !== r); if (c.order) c.order = c.order.filter(o => o.rid !== r); } else c.items = [...c.items, { rid: r, marks: [] }]; redraw(r); $('#n').textContent = n(); await saveThing('crates', c); } }); }, leave: () => stop?.(),
+    html: `<main class="page foot1" style="gap:14px"><div class="stay">${head('Add to ' + esc(c.name), true, ib('filter', 'Filter', 'data-a="filter"', isOn(CF) ? 'on' : ''))}${moodChips(CF)}</div>${recs.length ? '<div class="grid"></div>' : `<div class="empty"><p class="mut lg">${S.records.size ? 'Nothing fits that filter.' : 'Your shelf is empty. Add some records first.'}</p></div>`}</main><div class="foot base"><div class="row"><span class="col grow"><span class="b" id="n" aria-live="polite">${n()}</span><span class="mut sm row" id="lg" style="gap:6px" ${hint() ? '' : 'hidden'}><span class="warn">${ic('pair', 16)}</span>mixes well with it</span></span>${btn('Done', 'done', '', '', 'style="width:130px"')}</div></div>`,
+    after: el => { const g = $('.grid', el); if (g) stop = grid(g, recs, { picked: r => c.items.some(i => i.rid === r), match, tap: async (r, redraw) => { if (c.items.some(i => i.rid === r)) { c.items = c.items.filter(i => i.rid !== r); if (c.order) c.order = c.order.filter(o => o.rid !== r); } else c.items = [...c.items, { rid: r, marks: [] }]; redraw(r); for (const m of matches(r)) redraw(m.r.id); $('#lg').hidden = !hint(); $('#n').textContent = n(); await saveThing('crates', c); } }); }, leave: () => stop?.(),
     acts: { done: () => history.state?.d > 1 ? go('/crate/' + id, true) : go('/crate/' + id), mood: b => { toggleMood(CF, b.dataset.v); const x = $('.chips').scrollLeft; render().then(() => { $('.chips').scrollLeft = x; }); }, filter: () => filterSheet(CF, render) }
   };
 }
