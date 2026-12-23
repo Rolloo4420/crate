@@ -21,11 +21,20 @@ const isCode = s => /^\d{8,14}$/.test(digits(s));
 const looksCat = s => /\d/.test(s) && s.trim().split(/\s+/).length <= 3;
 const cleanName = s => String(s || '').replace(/\s\(\d+\)$/, '').trim();
 
+const key = s => norm(s).replace(/[^\p{L}\p{N}]+/gu, '');
+const sameCat = (q, h) => !!key(q) && String(h.cat || '').split(',').some(c => key(c) === key(q));
+const asTyped = (q, h) => String(h.cat || '').split(',').some(c => norm(c).trim() === norm(q).trim());
+/* Sure: the catalogue number is the same, or every word asked for is in the result. Anything else is only offered, never filled in. */
+export const isSure = (q, h) => sameCat(q, h) || (w => !!w.length && w.every(x => norm(`${h.name} ${h.cat} ${h.label || ''}`).includes(x)))(norm(q).split(/[^\p{L}\p{N}]+/u).filter(Boolean));
+const rank = (q, hits) => { const seen = new Set(); return hits.filter(h => { const k = h.src + h.id; return !seen.has(k) && seen.add(k); }).map(h => ({ ...h, sure: isCode(q) || isSure(q, h) })).sort((a, b) => (sameCat(q, b) - sameCat(q, a)) || (asTyped(q, b) - asTyped(q, a)) || (b.sure - a.sure) || (!!b.vinyl - !!a.vinyl)).slice(0, 20); };
+/* Shops and labels write the same number as UR-049, UR 049 or UR049. */
+export function catForms(q) { const t = q.trim(), m = /^(\p{L}+)[\s\-_.]*(\d.*)$/u.exec(t); return [...new Set(m ? [t, `${m[1]} ${m[2]}`, `${m[1]}-${m[2]}`, m[1] + m[2]] : [t])]; }
+
 /* Discogs hides why it refused a request, so any failure there falls back to MusicBrainz. */
 export async function find(q) {
-  if (!S.set.discogs) return findMB(q);
-  let r; try { r = await findDiscogs(q); } catch (e) { const m = await findMB(q).catch(() => []); if (m.length) return m; throw e; }
-  return r.length ? r : findMB(q).catch(() => []);
+  if (!S.set.discogs) return rank(q, await findMB(q));
+  let r; try { r = rank(q, await findDiscogs(q)); } catch (e) { const m = await findMB(q).catch(() => []); if (m.length) return rank(q, m); throw e; }
+  return r[0]?.sure ? r : rank(q, [...r, ...await findMB(q).catch(() => [])]);
 }
 /* Tries a token on a real search before it is saved. */
 export const checkToken = token => json(`${DG}/database/search?${qs({ q: 'vinyl', per_page: 1, token })}`, 'Discogs');
@@ -34,12 +43,22 @@ export const details = hit => hit.src === 'discogs' ? discogsDetails(hit.id) : m
 async function findDiscogs(q) {
   const base = { type: 'release', per_page: 15, token: S.set.discogs };
   const go = async o => (await json(`${DG}/database/search?${qs({ ...base, ...o })}`, 'Discogs')).results || [];
-  const tries = isCode(q) ? [{ barcode: digits(q) }] : looksCat(q) ? [{ catno: q, format: 'Vinyl' }, { q, format: 'Vinyl' }] : [{ q, format: 'Vinyl' }, { q }];
+  const plain = q.replace(/\s[-–—]\s/g, ' ').trim(), [by, ...rest] = q.split(/\s[-–—]\s/), name = rest.join(' - ');
+  const tries = isCode(q) ? [{ barcode: digits(q) }] : [...(looksCat(q) ? catForms(q).map(catno => ({ catno })) : []), { q: plain, format: 'Vinyl' }, { q: plain }, name ? { artist: by, track: name } : { track: plain }];
+  let all = [];
   for (const t of tries) {
-    const r = await go(t);
-    if (r.length) return r.map(x => ({ src: 'discogs', id: x.id, name: x.title, sub: [x.year, x.country, (x.format || []).slice(0, 3).join(', ')].filter(Boolean).join(', '), cat: x.catno || '', thumb: x.thumb || '' }));
+    all = all.concat((await go(t)).map(x => ({ src: 'discogs', id: x.id, name: x.title, sub: [x.year, x.country, (x.format || []).slice(0, 3).join(', ')].filter(Boolean).join(', '), cat: x.catno || '', label: (x.label || []).join(' '), vinyl: /vinyl/i.test((x.format || []).join()), thumb: x.thumb || '' })));
+    if (all.some(h => t.catno ? sameCat(q, h) : isSure(q, h))) break;
+    if (t.track && all.length) break;
   }
-  return [];
+  return all;
+}
+/* A master is the family of pressings: take its main one. */
+export async function fromLink(l) {
+  if (l.src === 'mb') return mbDetails(l.id);
+  if (!S.set.discogs) throw new LookupError('Reading a Discogs link needs your free Discogs token. Turn it on in More, Autofill.', 'token');
+  const id = l.master ? (await json(`${DG}/masters/${l.id}?${qs({ token: S.set.discogs })}`, 'Discogs')).main_release : l.id;
+  return discogsDetails(id);
 }
 async function discogsDetails(id) {
   const d = await json(`${DG}/releases/${encodeURIComponent(id)}?${qs({ token: S.set.discogs })}`, 'Discogs');
@@ -59,13 +78,13 @@ const words = s => s.split(/\s+/).map(lucene).filter(Boolean).map(w => `(release
 const lucene = s => s.replace(/([+\-!(){}[\]^"~*?:\\/&|])/g, '\\$1');
 async function findMB(q) {
   const go = async query => (await json(`${MB}/release/?${qs({ query, fmt: 'json', limit: 15 })}`, 'MusicBrainz')).releases || [];
-  const tries = isCode(q) ? [`barcode:${digits(q)}`] : looksCat(q) ? [`catno:"${lucene(q)}"`, words(q)] : [`${words(q)} AND format:*Vinyl*`, words(q)];
+  const tries = isCode(q) ? [`barcode:${digits(q)}`] : looksCat(q) ? [catForms(q).map(c => `catno:"${lucene(c)}"`).join(' OR '), words(q)] : [`${words(q)} AND format:*Vinyl*`, words(q)];
   for (const [i, t] of tries.entries()) {
     if (i) await new Promise(r => setTimeout(r, 1100)); // MusicBrainz allows one request a second
     const r = await go(t); if (!r.length) continue;
     const vinyl = x => /vinyl/i.test((x.media || []).map(m => m.format).join());
-    return r.sort((a, b) => vinyl(b) - vinyl(a)).map(x => ({
-      src: 'mb', id: x.id, name: `${credit(x['artist-credit'])} - ${x.title}`, cat: x['label-info']?.[0]?.['catalog-number'] || '', thumb: '',
+    return r.map(x => ({
+      src: 'mb', id: x.id, name: `${credit(x['artist-credit'])} - ${x.title}`, cat: (x['label-info'] || []).map(l => l['catalog-number']).filter(Boolean).join(', '), label: (x['label-info'] || []).map(l => l.label?.name || '').join(' '), vinyl: vinyl(x), thumb: '',
       sub: [x.date?.slice(0, 4), x.country, x.media?.[0]?.format].filter(Boolean).join(', ')
     }));
   }

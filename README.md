@@ -16,3 +16,4 @@ A phone app for a DJ's vinyl collection. Plain HTML, CSS and JavaScript modules:
 | `js/screens/` | the screens |
 
 Stage 2 (Analyse BPM and key, mix suggestions) is not built yet.
+- Lookup never fills in an unsure match. Bandcamp and Beatport refuse automated reading and no shop lets another web page read it, so Crate opens their search and reads what is pasted back (`js/paste.js`).

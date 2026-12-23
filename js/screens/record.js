@@ -1,4 +1,5 @@
 import { $, esc, ic, ib, btn, head, tabs, seg, vinyl, openSheet, closeSheet, sheetHead, dayName, toast, today, plural } from '../ui.js';
+import { siteName } from '../paste.js';
 import { S, sides, M, photoBlob, saveRecord, list, saveThing, moods } from '../store.js';
 import { cover, stickers, dots, fill } from '../covers.js';
 import { parseLink, resolveLink, embed, openURL } from '../player.js';
@@ -13,7 +14,7 @@ const playAct = r => b => { const t = r.tracks.find(x => x.id === b.dataset.v); 
 
 export function main({ id }) {
   const r = S.records.get(id); if (!r) return null; let url, dead = false;
-  const line = [r.label, r.year].filter(Boolean).join(', '), src = r.ref?.src === 'discogs' ? 'Discogs' : 'MusicBrainz';
+  const line = [r.label, r.year].filter(Boolean).join(', '), src = siteName(r.ref?.src) || 'this page';
   return {
     keep: true,
     html: `<div class="hero">${ib('back', 'Back', 'data-back')}<div class="sleeve">${vinyl}${cover(r.photo ? r.id : '')}${stickers(r.moods, 34, 5)}</div>${ib('edit', 'Edit record', `data-go="/edit/${esc(id)}"`)}</div>

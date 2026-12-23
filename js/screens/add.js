@@ -1,8 +1,9 @@
-import { $, $$, here, view, esc, ic, dot, ib, btn, head, field, seg, toast, uid, ask, closeSheet, openSheet, sheetHead } from '../ui.js';
+import { $, $$, plural, here, view, esc, ic, dot, ib, btn, head, field, seg, toast, uid, ask, closeSheet, openSheet, sheetHead } from '../ui.js';
 import * as db from '../db.js';
 import { S, blank, newTrack, saveRecord, sides, sideOf, cleanBpm, moods, thumbBlob, norm, list, M } from '../store.js';
 import { makePhoto, loadImage } from '../photo.js';
-import { find as lookup, details as getDetails, source, LookupError } from '../lookup.js';
+import { find as lookup, details as getDetails, fromLink } from '../lookup.js';
+import { readPaste, siteName } from '../paste.js';
 import { read } from '../scan.js';
 import { stickers as onCover, cover, fill } from '../covers.js';
 import { go, back, render, fail } from '../app.js';
@@ -101,28 +102,52 @@ export function crop() {
 }
 
 let findQ = '';
+/* Sites that do not let another web app read them: open their own search instead. */
+const LOOK = {
+  discogs: ['Discogs', q => q ? `https://www.discogs.com/search/?type=release&q=${q}` : 'https://www.discogs.com/search/'],
+  bandcamp: ['Bandcamp', q => q ? `https://bandcamp.com/search?q=${q}` : 'https://bandcamp.com/'],
+  deejay: ['deejay.de', q => q ? `https://www.deejay.de/${q}` : 'https://www.deejay.de/'],
+  beatport: ['Beatport', q => q ? `https://www.beatport.com/search?q=${q}` : 'https://www.beatport.com/']
+};
 export function find() {
   if (!use(N)) return null; let hits = [], sel = -1, info = null, run = 0;
-  const cardHTML = () => { const h = hits[sel]; return `<div class="row" style="gap:16px;align-items:flex-start"><div style="width:112px">${D.pic ? myCover(112) : info?.image || h.thumb ? `<div class="cov"><img class="in-view" alt="" src="${esc(info?.image || h.thumb)}" referrerpolicy="no-referrer"></div>` : cover('')}</div><div class="col grow">${info ? `<span class="fam" style="font-size:21px">${esc(info.title)}</span><span style="font-size:16px" class="mut">${esc(info.artist)}</span><span class="mut sm" style="margin-top:6px">${esc([info.label, info.cat].filter(Boolean).join(', '))}</span><span class="mut sm">${esc([info.year, info.format, info.tracks.length + ' tracks'].filter(Boolean).join(', '))}</span>` : '<div class="spin" style="margin-top:36px"></div>'}</div></div>
+  const cardHTML = () => { const h = hits[sel] || {}; return `<div class="row" style="gap:16px;align-items:flex-start"><div style="width:112px">${D.pic ? myCover(112) : info?.image || h.thumb ? `<div class="cov"><img class="in-view" alt="" src="${esc(info?.image || h.thumb)}" referrerpolicy="no-referrer"></div>` : cover('')}</div><div class="col grow">${info ? `<span class="fam" style="font-size:21px">${esc(info.title)}</span><span style="font-size:16px" class="mut">${esc(info.artist)}</span><span class="mut sm" style="margin-top:6px">${esc([info.label, info.cat].filter(Boolean).join(', '))}</span><span class="mut sm">${esc([info.year, info.format, plural(info.tracks.length, "track")].filter(Boolean).join(', '))}</span>` : '<div class="spin" style="margin-top:36px"></div>'}</div></div>
     ${info?.tracks.length ? `<div class="card" style="padding:4px 16px;gap:0">${info.tracks.map((t, i, a) => `<div class="track" style="min-height:46px${i === a.length - 1 ? ';border:0' : ''}"><span class="p">${esc(t.pos)}</span><span class="n">${esc(t.title)}</span></div>`).join('')}</div>` : ''}`; };
-  const others = () => hits.length > 1 ? `<div class="lab">Other matches</div><div role="radiogroup">${hits.map((h, i) => i === sel ? '' : `<button type="button" class="li" role="radio" aria-checked="false" data-a="sel" data-v="${i}" style="min-height:58px"><span class="col grow"><span class="b cut">${esc(h.name)}</span><span class="mut sm">${esc([h.sub, h.cat].filter(Boolean).join(' · '))}</span></span><span style="width:26px;height:26px;border-radius:50%;border:2px solid var(--mut)"></span></button>`).join('')}</div>` : '';
-  const show = (h, foot = '') => { const r = $('#res'); if (!r) return; r.innerHTML = h; $('#ft').innerHTML = (foot || '') + btn(hits.length ? 'None of these, type it' : 'Type it myself', 'type', 'ghost'); };
+  const others = () => hits.length > (sel < 0 ? 0 : 1) ? `<div class="lab">${sel < 0 ? 'Closest matches' : 'Other matches'}</div><div role="radiogroup">${hits.map((h, i) => i === sel ? '' : `<button type="button" class="li" role="radio" aria-checked="false" data-a="sel" data-v="${i}" style="min-height:58px"><span class="col grow"><span class="b cut">${esc(h.name)}</span><span class="mut sm">${esc([h.sub, h.cat].filter(Boolean).join(' · '))}</span></span><span style="width:26px;height:26px;border-radius:50%;border:2px solid var(--mut)"></span></button>`).join('')}</div>` : '';
+  const show = (h, foot = '') => { const r = $('#res'); if (!r) return; r.innerHTML = h + elsewhere(); $('#ft').innerHTML = (foot || '') + btn(hits.length ? 'None of these, type it' : 'Type it myself', 'type', 'ghost'); };
   const pick = async i => { sel = i; info = null; const my = ++run, h = hits[i]; draw(); try { const d = await getDetails(h); if (my !== run) return; info = d; draw(); } catch (e) { if (my === run) show(`<p class="mut lg">${esc(e.message)}</p>${others()}`); } };
-  const draw = () => { $('h1').textContent = 'Is this the one?'; show(`${cardHTML()}${others()}<p class="mut xs">Release data from ${info?.url ? `<a href="${esc(info.url)}" target="_blank" rel="noopener" style="color:inherit">${hits[sel].src === 'discogs' ? 'Discogs' : 'MusicBrainz'}</a>` : source()}</p>`, info ? btn('Yes, fill it in', 'yes') : ''); };
+  const draw = () => { $('h1').textContent = 'Is this the one?'; show(`${cardHTML()}${info?.url && siteName(info.src) ? `<p class="mut xs">${info.src === 'discogs' ? 'Data provided by' : 'Release data from'} <a href="${esc(info.url)}" target="_blank" rel="noopener" style="color:inherit">${siteName(info.src)}</a></p>` : ''}${others()}`, info ? btn('Yes, fill it in', 'yes') : ''); };
+  const elsewhere = () => `${S.set.discogs ? '' : `<div class="card"><span class="b lg">Turn on Discogs</span><span class="mut sm">It lists far more underground vinyl than the free search Crate uses now. It takes a free account and about two minutes.</span><button type="button" class="btn s" data-go="/autofill">Turn it on</button></div>`}
+    <div class="lab">Look on</div><div class="row" style="gap:8px;flex-wrap:wrap">${Object.entries(LOOK).map(([k, [n]]) => `<a class="chip" data-look="${k}" href="${LOOK[k][1]('')}" target="_blank" rel="noopener">${n}</a>`).join('')}</div>
+    <p class="mut sm">Found it there? Copy the link or the tracklist, then come back.</p>${btn('Paste a link or tracklist', 'paste', 'ghost s')}`;
+  const paste = () => openSheet(`${sheetHead('Paste what you found')}<textarea class="in" id="px" rows="7" autofocus aria-label="Link or tracklist" placeholder="A link, or tracks like&#10;A1 First track&#10;B1 Second track" style="height:auto;padding:12px 14px;line-height:1.5;resize:none"></textarea><p class="mut sm" id="pe" role="status"></p>${btn('Read it', 'read')}`, {
+    read: async () => {
+      const t = $('#px').value.trim(), say = m => { const e = $('#pe'); if (e) e.textContent = m; }; if (!t) return say('Paste a link or a tracklist first.');
+      const p = readPaste(t); let d = null;
+      if (p.link?.id) { say('Reading it...'); try { d = await fromLink(p.link); } catch (e) { if (!p.tracks.length) return say(e.message); } }
+      const ask4 = !d && !p.tracks.length && (p.link?.cat || p.title);
+      if (ask4) { say('Looking it up...'); const h = await lookup(ask4).catch(() => []); if (!$('#px')) return; if (h[0]?.sure) { await closeSheet(); $('#q').value = ask4; return goFind(); } }
+      if (!$('#px')) return;
+      if (!d) { if (!p.tracks.length && !p.title) return say(p.link ? 'Crate cannot read that page. Copy its tracklist and paste that instead.' : 'No tracks found in that. Put each track on its own line.'); d = { pasted: true, src: p.link?.src || 'link', id: '', url: p.link?.url || '', title: p.title, artist: p.artist, label: '', cat: p.link?.cat || '', year: '', genre: '', format: '', videos: [], image: '', tracks: p.tracks }; }
+      else if (p.tracks.length && !d.tracks.length) d.tracks = p.tracks;
+      await closeSheet(); run++; sel = -1; info = d; view().scrollTop = 0; draw();
+    }
+  });
   const goFind = async () => {
     const t = $('#q').value.trim(); if (!t) return; findQ = t; const my = ++run; hits = []; sel = -1; show('<div class="spin" style="margin-top:30px"></div>'); $('#q').blur();
-    try { const r = await lookup(t); if (my !== run) return; hits = r; if (r.length) return pick(0); show(`<div class="empty" style="padding:24px 0"><h2>No match found</h2><p class="mut">${S.set.discogs ? 'Try the catalogue number printed on the spine or label, or the artist and title.' : 'Try the artist and title. Discogs knows far more vinyl: add a free token in More, Autofill.'}</p></div>`); }
+    try { const r = await lookup(t); if (my !== run) return; hits = r; if (r[0]?.sure) return pick(0); $('h1').textContent = r.length ? 'Is it one of these?' : 'Not found yet'; if (r.length) return show(`<p class="mut">Nothing matches exactly. Check before you pick one.</p>${others()}`); show(`<div class="empty" style="padding:24px 0"><h2>No match found</h2><p class="mut">${S.set.discogs ? 'Try the catalogue number printed on the spine or label, or the artist and title.' : 'Try the artist and title, or one of the sites below.'}</p></div>`); }
     catch (e) { if (my === run) show(`<div class="empty" style="padding:24px 0"><p class="mut lg">${esc(e.message)}</p>${btn('Try again', 'go', 'ghost s', '', 'style="width:auto"')}</div>`); }
   };
   return {
     html: `<main class="page foot2">${head(findQ ? 'Is this the one?' : 'Fill it in for me', true, ib('bar', 'Scan barcode', 'data-a="scan"'))}
     <form class="row" style="gap:10px"><input class="in grow" id="q" style="height:50px" aria-label="Barcode, catalogue number or title" placeholder="Catalogue no., barcode or title" value="${esc(findQ)}" autocomplete="off" autocapitalize="off" enterkeyhint="search"><button class="btn" style="width:auto;min-height:50px;border-radius:12px">Find</button></form>
-    <div id="res" class="col" style="gap:16px"><div class="row" style="gap:16px;align-items:flex-start">${D.pic ? myCover(112) : ''}<p class="mut grow">The catalogue number is printed on the spine and the record's label, like <b>NV 007</b>. It gives the best match.</p></div></div></main><div class="foot" id="ft">${btn('Type it myself', 'type', 'ghost')}</div>`,
-    after: el => { $('form', el).onsubmit = e => { e.preventDefault(); goFind(); }; if (findQ) goFind(); }, leave: () => run++,
+    <div id="res" class="col" style="gap:16px"><div class="row" style="gap:16px;align-items:flex-start">${D.pic ? myCover(112) : ''}<p class="mut grow">The catalogue number is printed on the spine and the record's label, like <b>NV 007</b>. It gives the best match.</p></div>${elsewhere()}</div></main><div class="foot" id="ft">${btn('Type it myself', 'type', 'ghost')}</div>`,
+    after: el => { $('form', el).onsubmit = e => { e.preventDefault(); goFind(); }; const aim = e => { const a = e.target.closest('[data-look]'); if (a) a.href = LOOK[a.dataset.look][1](encodeURIComponent($('#q').value.trim() || findQ)); }; $('main', el).addEventListener('pointerdown', aim); $('main', el).addEventListener('click', aim); if (findQ) goFind(); }, leave: () => run++,
     acts: {
-      go: goFind, sel: b => { view().scrollTop = 0; pick(+b.dataset.v); }, scan: () => go('/add'), type: () => go('/add/details'),
+      paste, go: goFind, sel: b => { view().scrollTop = 0; pick(+b.dataset.v); }, scan: () => go('/add'), type: () => go('/add/details'),
       yes: async () => {
-        const r = D.rec, d = info; Object.assign(r, { title: d.title, artist: d.artist, label: d.label, cat: d.cat, year: d.year, genre: d.genre, format: d.format, videos: d.videos, ref: { src: d.src, id: String(d.id), url: d.url } });
+        const r = D.rec, d = info; const got = { title: d.title, artist: d.artist, label: d.label, cat: d.cat, year: d.year, genre: d.genre, format: d.format };
+        for (const k in got) if (got[k] || !d.pasted) r[k] = got[k]; r.videos = d.videos || []; r.ref = d.url ? { src: d.src, id: String(d.id || ''), url: d.url } : null;
         if (d.tracks.length) r.tracks = d.tracks.map(t => ({ ...newTrack(t.pos), title: t.title })); await keep('/add/details'); go('/add/details');
       }
     }
