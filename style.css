@@ -4,7 +4,7 @@
 @font-face{font-family:"Familjen Grotesk";src:url(fonts/familjen-grotesk-latin-ext-wght-normal.woff2) format("woff2");font-weight:400 700;font-display:swap;unicode-range:U+0100-02BA,U+1E00-1E9F}
 :root{--bg:#1f1e21;--sf:#302e32;--sf2:#454248;--line:#514d54;--ink:#f3efe9;--mut:#c2bbb7;--ok:#7fd1a8;--o:#ff7f50;--k:#2a0f05;--fam:"Familjen Grotesk",Inter,sans-serif;--top:max(16px,env(safe-area-inset-top));--bot:max(18px,env(safe-area-inset-bottom));color-scheme:dark}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html{background:var(--bg);-webkit-text-size-adjust:100%;height:100%;overflow:hidden}
+html{overscroll-behavior:none;background:var(--bg);-webkit-text-size-adjust:100%;height:100%;overflow:hidden}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.35 Inter,system-ui,sans-serif;overscroll-behavior:none;height:100%;overflow:hidden}
 #shell,.veil{height:100dvh}
 #shell{position:fixed;left:0;top:0;width:100%;display:flex;flex-direction:column;align-items:center;background:var(--bg)}
@@ -18,7 +18,7 @@ body{height:auto;overflow:visible}
 #shell,.veil{height:auto;bottom:0}
 }
 #shell::before{content:"";position:absolute;z-index:3;left:0;top:0;width:100%;height:env(safe-area-inset-top);background:var(--bg);opacity:0;transition:opacity .15s;pointer-events:none}
-#shell.under::before{opacity:.94}
+#shell.under::before{opacity:1}
 h1,h2,p{margin:0;overflow-wrap:anywhere}
 h1,h2,.fam{font-family:var(--fam);font-weight:700;letter-spacing:-.01em;line-height:1.12}
 h1{font-size:32px}h2{font-size:19px}
@@ -30,7 +30,7 @@ button:disabled{opacity:.45;cursor:default}
 img{display:block}
 [hidden]{display:none!important}
 svg{display:block;flex:none}
-#app{width:100%;max-width:560px;flex:1;min-height:0;position:relative;overflow:hidden auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}
+#app{scroll-padding-top:calc(var(--top) + 76px);width:100%;max-width:560px;flex:1;min-height:0;position:relative;overflow:hidden auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}
 #app::-webkit-scrollbar{width:0}
 #dock{width:100%;max-width:560px;flex:none}
 .page{display:flex;flex-direction:column;gap:16px;padding:calc(var(--top) + 8px) 18px 24px}
@@ -43,6 +43,12 @@ svg{display:block;flex:none}
 .ok{color:var(--ok)}.warn{color:var(--o)}
 .center{text-align:center}
 .head{display:flex;align-items:center;gap:12px;min-height:44px}
+/* titles and back buttons stay put while the page moves under them */
+.page>.head,.stay{position:sticky;top:0;z-index:4;background:var(--bg);margin:calc(-8px - var(--top)) -18px -8px;padding:calc(var(--top) + 8px) 18px 8px}
+.stay{display:flex;flex-direction:column;gap:14px}
+.under .page>.head,.under .stay{box-shadow:0 1px 0 var(--line)}
+.pin{position:sticky;top:0;z-index:4;height:0;display:flex;justify-content:space-between;padding:0 18px}
+.pin .ib{margin-top:calc(var(--top) + 8px);background:var(--bg)}
 .head h1{flex:1;min-width:0;overflow-wrap:anywhere}
 .ib{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:22px;background:var(--sf);flex:none}
 .ib.plain{background:none}.ib.on{background:var(--o);color:var(--k)}
@@ -113,8 +119,7 @@ input[type=date].in{display:block;text-align:left;min-width:0}
 .track .bpm{width:36px;text-align:right}
 .play{display:flex;align-items:center;justify-content:center;width:44px;height:44px;margin-right:-10px;flex:none}
 /* record hero */
-.hero{background:var(--sf);padding:calc(var(--top) + 8px) 18px 20px;display:flex;justify-content:space-between;align-items:flex-start}
-.hero .ib{background:var(--bg)}
+.hero{background:var(--sf);padding:calc(var(--top) + 8px) 18px 20px;display:flex;justify-content:center;align-items:flex-start}
 .sleeve{position:relative;width:min(52vw,300px);margin-right:26px}
 .sleeve .cov{border-radius:5px;box-shadow:4px 0 14px rgba(0,0,0,.45);z-index:1}
 .sleeve .vinyl{position:absolute;right:-32px;top:2%;height:96%;width:auto}
@@ -178,7 +183,7 @@ input[type=date].in{display:block;text-align:left;min-width:0}
 .sheet{width:100%;max-width:560px;max-height:88%;overflow:auto;overscroll-behavior:contain;padding:22px 18px var(--bot);display:flex;flex-direction:column;gap:16px;background:var(--sf);border-radius:24px 24px 0 0;animation:up .2s ease-out}
 .sheet h2{font-size:23px}
 @keyframes fade{from{opacity:0}}@keyframes up{from{transform:translateY(40px)}}
-#toast{position:fixed;left:50%;top:calc(var(--top) + 4px);transform:translate(-50%,-20px);opacity:0;pointer-events:none;transition:.2s;background:var(--ink);color:var(--bg);font-weight:600;padding:12px 18px;border-radius:14px;width:max-content;max-width:min(92vw,460px);z-index:30;display:flex;gap:14px;align-items:center}
+#toast{position:fixed;left:50%;top:calc(var(--top) + 62px);transform:translate(-50%,-20px);opacity:0;pointer-events:none;transition:.2s;background:var(--ink);color:var(--bg);font-weight:600;padding:12px 18px;border-radius:14px;width:max-content;max-width:min(92vw,460px);z-index:30;display:flex;gap:14px;align-items:center}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 #toast.on button{pointer-events:auto}
 #toast button{text-decoration:underline;font-weight:700;white-space:nowrap}

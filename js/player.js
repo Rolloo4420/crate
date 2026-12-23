@@ -36,7 +36,7 @@ export function embed(box, l, onError) {
     f.src = `https://www.youtube.com/embed/${encodeURIComponent(l.id)}?playsinline=1&autoplay=1&rel=0&enablejsapi=1${o}${l.start ? `&start=${l.start}` : ''}`;
     const hear = e => {
       if (e.source !== f.contentWindow || e.origin !== 'https://www.youtube.com') return;
-      try { const d = JSON.parse(e.data); if (d.event === 'onError') onError([101, 150].includes(+d.info) ? 'The owner of this video does not let it play inside other apps.' : 'This video would not play here.'); } catch { }
+      try { const d = JSON.parse(e.data); if (d.event === 'onError') onError(([101, 150].includes(+d.info) ? 'The owner of this video does not let it play inside other apps.' : [100, 2].includes(+d.info) ? 'This video is gone or private.' : 'YouTube would not play this here.') + ` (YouTube code ${+d.info})`); } catch { }
     };
     f.onload = () => { f.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), 'https://www.youtube.com'); f.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'addEventListener', args: ['onError'], id: 1, channel: 'widget' }), 'https://www.youtube.com'); };
     addEventListener('message', hear); box.replaceChildren(f); return () => { removeEventListener('message', hear); f.remove(); };

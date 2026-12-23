@@ -41,9 +41,9 @@ export function main() {
     : `<div class="empty"><h2>Nothing fits that filter</h2><p class="mut">${on ? 'Try another mood or a wider BPM range.' : 'This shelf has no records yet.'}</p>${on ? btn('Clear the filter', 'clear', 'ghost s', '', 'style="width:auto"') : ''}</div>`;
   return {
     keep: true, tab: 'Shelf',
-    html: `<main class="page" style="gap:14px"><div class="row"><div class="row grow" style="gap:11px">${logo(46, 11)}<div class="col grow"><h1 style="font-size:28px">Crate</h1>${S.shelves.size ? `<button type="button" class="mut xs row" style="gap:4px;margin:-6px 0;padding:6px 0" data-a="shelves"><span class="cut">${count}</span>${ic('down', 14)}</button>` : `<span class="mut xs">${count}</span>`}</div></div>${ib('search', 'Search', 'data-go="/search"')}${ib('filter', on ? 'Filter, on' : 'Filter', 'data-a="filter"', on ? 'on' : '')}</div>
+    html: `<main class="page" style="gap:14px"><div class="stay"><div class="row"><div class="row grow" style="gap:11px">${logo(46, 11)}<div class="col grow"><h1 style="font-size:28px">Crate</h1>${S.shelves.size ? `<button type="button" class="mut xs row" style="gap:4px;margin:-6px 0;padding:6px 0" data-a="shelves"><span class="cut">${count}</span>${ic('down', 14)}</button>` : `<span class="mut xs">${count}</span>`}</div></div>${ib('search', 'Search', 'data-go="/search"')}${ib('filter', on ? 'Filter, on' : 'Filter', 'data-a="filter"', on ? 'on' : '')}</div>${all ? moodChips(F) : ''}</div>
     ${hasDraft() ? `<button type="button" class="card h" style="align-items:center" data-a="draft">${ic('edit')}<span class="grow b">Finish the record you were adding</span>${ic('next', 18)}</button>` : ''}
-    ${all ? moodChips(F) : ''}${recs.length ? '<div class="grid"></div>' : empty}</main>${tabs('Shelf')}`,
+    ${recs.length ? '<div class="grid"></div>' : empty}</main>${tabs('Shelf')}`,
     after: el => { const g = $('.grid', el); if (g) stop = grid(g, recs, { tap: id => go('/record/' + id) }); }, leave: () => stop?.(),
     acts: {
       add: () => go('/add'), draft: () => go(hasDraft()), clear: () => { F = { ...fresh(), sort: F.sort }; render(); }, mood: b => { toggleMood(F, b.dataset.v); const x = $('.chips').scrollLeft; render().then(() => { $('.chips').scrollLeft = x; }); }, filter: () => filterSheet(F, render, shelf?.id),
@@ -65,7 +65,7 @@ export function searchScreen() {
     ${away ? `<div class="card h">${ic('box')}<div class="col grow"><span class="b">${esc(away.title)} is packed away</span><span class="mut sm">You can still add it to a crate. Its sharp photo is in your backup.</span></div></div>` : ''}`;
   };
   return {
-    keep: true, html: `<main class="page" style="gap:18px"><div class="row" style="gap:10px"><input class="in search grow" type="search" enterkeyhint="search" aria-label="Search records and tracks" placeholder="Search" value="${esc(q)}">${ib('x', 'Close search', 'data-a="x"')}</div><div id="res" class="col" style="gap:14px">${results()}</div></main>${tabs('Shelf')}`,
+    keep: true, html: `<main class="page" style="gap:18px"><div class="stay" style="flex-direction:row;align-items:center;gap:10px"><input class="in search grow" type="search" enterkeyhint="search" aria-label="Search records and tracks" placeholder="Search" value="${esc(q)}">${ib('x', 'Close search', 'data-a="x"')}</div><div id="res" class="col" style="gap:14px">${results()}</div></main>${tabs('Shelf')}`,
     after: el => { const i = $('input', el), r = $('#res', el); fill(r); let t; i.oninput = () => { q = i.value; clearTimeout(t); t = setTimeout(() => { r.innerHTML = results(); fill(r); }, S.records.size > 3000 ? 160 : 40); }; if (!q) i.focus(); },
     acts: { x: () => { q = ''; go('/', true); } }
   };

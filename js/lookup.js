@@ -102,6 +102,15 @@ async function mbDetails(id) {
   };
 }
 
+/* YouTube's own search, with the user's free key. Google allows each key 100 searches a day. */
+export async function findVideos(q, k = S.set.yt) {
+  const r = await fetch(`https://www.googleapis.com/youtube/v3/search?${qs({ part: 'snippet', type: 'video', videoEmbeddable: 'true', maxResults: 6, q, key: k })}`, { signal: AbortSignal.timeout(12000) }).catch(() => { throw new LookupError(navigator.onLine === false ? 'You are offline.' : 'YouTube did not answer. Try again.', 'net'); });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { const why = JSON.stringify(d.error || ''); throw /quota|rateLimit/i.test(why) ? new LookupError('Your 100 free YouTube searches for today are used up. They come back tomorrow.', 'quota') : new LookupError('YouTube did not accept your key. Check it in More, Autofill.', 'token'); }
+  const plain = s => { const t = document.createElement('textarea'); t.innerHTML = s || ''; return t.value; };
+  return (d.items || []).filter(x => x.id?.videoId).map(x => ({ uri: `https://www.youtube.com/watch?v=${x.id.videoId}`, title: plain(x.snippet?.title), by: plain(x.snippet?.channelTitle), dur: 0 }));
+}
+
 /* How well a video title fits a track, 0 to 1. */
 export function fit(track, video, artist = '') {
   const w = norm(track).split(/[^a-z0-9]+/).filter(x => x.length > 1), v = norm(video); if (!w.length) return 0;
