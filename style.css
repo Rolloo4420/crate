@@ -230,7 +230,9 @@ textarea.in{height:auto;min-height:92px;padding:12px 14px;line-height:1.45;resiz
 @media (max-height:600px){.cam .view{min-height:130px}.cam .btn{white-space:nowrap;padding:0 8px}}
 .taps{display:flex;align-items:center;justify-content:flex-end;gap:12px}
 .taps.float{align-items:flex-end;position:absolute;right:18px;bottom:var(--bot);left:18px;z-index:5;pointer-events:none}
-.taps.float>*{pointer-events:auto}
+.taps.float>*{pointer-events:auto}.taps.float[hidden]{display:none}
+.tapo{width:44px;height:44px;flex:none;border-radius:50%;background:var(--o);color:var(--k);display:flex;align-items:center;justify-content:center;margin:-6px 0}
+#pg{padding-bottom:calc(var(--bot) + 24px)}#pg.tapping{padding-bottom:calc(var(--bot) + 240px)}
 .tapb{width:132px;height:132px;flex:none;border-radius:50%;background:var(--o);color:var(--k);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;touch-action:none;box-shadow:0 10px 36px rgba(0,0,0,.6)}
 .tapb .num{font:700 42px/1 var(--fam)}.tapb small{font-size:13px;font-weight:650}
 .tapb.hit{animation:hit .16s ease-out}@keyframes hit{from{transform:scale(.93)}}
