@@ -24,6 +24,7 @@ export function main({ id }) {
 export function listen({ id, tid }) {
   const r = S.records.get(id), t = r?.tracks.find(x => x.id === tid); if (!t) return null;
   let D = deck(), ctx, stream, lock, dead = false, on = false, chunks = [], count = 0, got = null;
+  const at = r.tracks.indexOf(t), after = [...r.tracks.slice(at + 1), ...r.tracks.slice(0, at)].find(x => !x.bpm || !x.key); // the next one still to do
   const name = `${esc(t.pos)} ${esc(t.title)}`;
   const off = () => { on = false; stream?.getTracks().forEach(x => x.stop()); stream = null; ctx?.close().catch(() => { }); ctx = null; lock?.release?.().catch(() => { }); lock = null; };
   const show = (body, foot) => { if (dead) return; $('#bd').innerHTML = body; $('#ft').innerHTML = foot; };
@@ -73,8 +74,9 @@ export function listen({ id, tid }) {
     show(`<div class="row" style="gap:12px;align-items:stretch"><div class="card grow" style="gap:4px"><span class="fam num" style="font-size:52px;line-height:1">${got.bpm}</span><span class="mut">BPM</span></div><div class="card grow" style="gap:4px"><span class="fam num" style="font-size:52px;line-height:1">${got.key || '–'}</span><span class="mut">${got.key ? `Key, ${esc(keyName(got.key))}` : 'Key not clear'}</span></div></div>
     <div class="row">${ic('disc', 24)}<span>${speed()}</span></div>
     <div class="row" style="gap:12px">${opt.map(([l, v]) => btn(l, 'bpm', 'ghost', '', `data-v="${v}"`)).join('')}</div><p class="mut sm" style="margin-top:-6px">Use these if it counted the beat wrong.</p>
-    ${other ? `${btn(`Use ${other} instead, ${esc(keyName(other))}`, 'key', 'ghost')}` : ''}<p class="mut sm" ${other ? 'style="margin-top:-6px"' : ''}>${got.key ? 'The key is a best guess. Test it by ear before you trust it in a mix.' : 'Try a part with a melody or bass line to get the key.'}</p>`, btn('Save', 'save') + btn('Listen again', 'go', 'ghost', 'mic'));
+    ${other ? `${btn(`Use ${other} instead, ${esc(keyName(other))}`, 'key', 'ghost')}` : ''}<p class="mut sm" ${other ? 'style="margin-top:-6px"' : ''}>${got.key ? 'The key is a best guess. Test it by ear before you trust it in a mix.' : 'Try a part with a melody or bass line to get the key.'}</p>`, (after ? btn(`Save, then ${esc(after.pos)}`, 'more', '', 'next') : btn('Save', 'save')) + `<div class="row" style="gap:10px">${after ? btn('Save and stop', 'save', 'ghost') : ''}${btn('Listen again', 'go', 'ghost')}</div>`);
   };
+  const store = async () => { const c = structuredClone(S.records.get(id)), i = c.tracks.findIndex(y => y.id === tid); c.tracks[i] = withValues(c.tracks[i], { bpm: got.bpm, ...(got.key ? { key: got.key } : {}) }, 'mic', { rpm: D.rpm, pitch: D.pitch }); await saveRecord(c); toast(`${t.pos} saved`); };
   const hidden = () => { if (document.hidden && on) { off(); oops('Listening stopped', 'Crate can only listen while it is open on the screen.'); } };
   return {
     top: true,
@@ -84,7 +86,8 @@ export function listen({ id, tid }) {
       go: start, set: () => { off(); setup(); }, stop: () => { if (on && count >= LEAST * ctx.sampleRate) return finish(); off(); chunks = []; setup(); },
       rpm: b => { D.rpm = b.dataset.v; document.querySelectorAll('.seg button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); },
       bpm: b => { got.bpm = +b.dataset.v; result(); }, key: () => { [got.key, got.key2] = [got.key2, got.key]; result(); },
-      save: async () => { const c = structuredClone(S.records.get(id)), i = c.tracks.findIndex(y => y.id === tid); c.tracks[i] = withValues(c.tracks[i], { bpm: got.bpm, ...(got.key ? { key: got.key } : {}) }, 'mic', { rpm: D.rpm, pitch: D.pitch }); await saveRecord(c); toast(`${t.pos} saved`); back('/analyse/' + id); }
+      save: async () => { await store(); back('/analyse/' + id); },
+      more: async () => { await store(); go(`/listen/${id}/${after.id}`, true); }
     }
   };
 }

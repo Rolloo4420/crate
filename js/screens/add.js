@@ -243,7 +243,7 @@ function typeValues(r, t, isNew) {
 }
 function rescanTrack(r, t, isNew) {
   let hits = [];
-  openSheet(`${sheetHead(`Rescan ${esc(t.pos)} ${esc(t.title)}`)}<div id="rs" class="col" style="gap:4px" role="status"><div class="spin"></div></div><div>${li('mic', 'Listen with the microphone', isNew ? 'Ready once the record is on your shelf' : 'Play the record near your phone for 30 seconds', `data-a="ear" ${isNew ? 'disabled' : ''}`)}${li('out', 'Search the web', 'Opens a search for its BPM and key', 'data-a="web"')}${li('edit', 'Type them in', '', 'data-a="type"')}</div>`, {
+  openSheet(`${sheetHead(`Rescan ${esc(t.pos)} ${esc(t.title)}`)}<div>${li('mic', 'Listen with the microphone', isNew ? 'Ready once the record is on your shelf' : 'Play the record near your phone for 30 seconds', `data-a="ear" ${isNew ? 'disabled' : ''}`)}</div><div id="rs" class="col" style="gap:4px" role="status"><div class="spin"></div></div><div>${li('out', 'Search the web', 'Opens a search for its BPM and key', 'data-a="web"')}${li('edit', 'Type them in', '', 'data-a="type"')}</div>`, {
     use: b => { const h = hits[+b.dataset.v]; return setValues(r, t, { ...(h.bpm ? { bpm: h.bpm } : {}), ...(h.key ? { key: h.key } : {}) }, h.from, isNew); },
     setup: async () => { await closeSheet(); go('/autofill'); },
     ear: async () => { await saveRecord(r, D?.pic); await closeSheet(); history.replaceState({ ...history.state, p: `/stickers/${r.id}/${t.id}` }, '', location.pathname + location.search); go(`/listen/${r.id}/${t.id}`); },
@@ -254,8 +254,8 @@ function rescanTrack(r, t, isNew) {
     const el = $('#rs'); if (!el) return; hits = x.hits; const where = [x.rb && 'your rekordbox', x.web && 'GetSongBPM'].filter(Boolean).join(' and ');
     el.innerHTML = hits.map((h, i) => li('check', [h.bpm && h.bpm + ' BPM', h.key && `${h.key}, ${esc(keyName(h.key))}`].filter(Boolean).join(' · '), `${sayFrom(h.from)}: ${esc(h.artist)}, ${esc(h.title)}`, `data-a="use" data-v="${i}"`, '<span class="b" style="color:var(--o)">Use</span>')).join('')
       + (hits.some(h => h.from === 'web') ? '<p class="mut xs">BPM and key data from <a href="https://getsongbpm.com" target="_blank" rel="noopener" style="color:inherit">GetSongBPM</a></p>' : '')
-      + (!hits.length && where && !x.error ? `<p>This track is not in ${where}. Listen to it, or search the web.</p>` : '') + (x.error ? `<p class="warn">${esc(x.error)}</p>` : '')
-      + (!x.rb || !x.web ? li('file', where ? 'Add another source' : 'Look it up automatically', 'Connect your rekordbox collection or GetSongBPM', 'data-a="setup"') : '');
+      + (!hits.length && where && !x.error ? `<p>This track is not in ${where}. Listening is the surest way for vinyl.</p>` : '') + (x.error ? `<p class="warn">${esc(x.error)}</p>` : '')
+      + (!x.web ? li('search', 'Look it up online', 'Connect GetSongBPM, free', 'data-a="setup"') : '');
   }).catch(fail);
 }
 function stickerScreen(isNew) {
