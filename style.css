@@ -34,7 +34,7 @@ img{display:block}
 svg{display:block;flex:none}
 #app{scroll-padding-top:calc(var(--top) + 76px);width:100%;max-width:560px;flex:1;min-height:0;position:relative;overflow:hidden auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}
 #app::-webkit-scrollbar{width:0}
-#dock{width:100%;max-width:560px;flex:none}
+#dock{position:relative;width:100%;max-width:560px;flex:none}
 .page{display:flex;flex-direction:column;gap:16px;padding:calc(var(--top) + 8px) 18px 24px}
 .row{display:flex;align-items:center;gap:12px}
 .col{display:flex;flex-direction:column;gap:3px}
@@ -223,3 +223,14 @@ textarea.in{height:auto;min-height:92px;padding:12px 14px;line-height:1.45;resiz
 .pin.solid .ib{background:var(--sf)}
 @media (max-height:700px){.cam .view{min-height:180px}.cam #tip{font-size:14px;line-height:1.35}.cam .shut{width:60px;height:60px}.cam .btn{min-height:44px}}
 @media (max-height:600px){.cam .view{min-height:130px}.cam .btn{white-space:nowrap;padding:0 8px}}
+.seg.rpm{width:112px;flex:none}.seg.rpm button{min-height:38px}
+.track .bpm:has(.xs){width:auto;min-width:58px;white-space:nowrap}
+.taps{display:flex;align-items:center;justify-content:flex-end;gap:12px}
+.taps.float{align-items:flex-end;position:absolute;right:18px;bottom:var(--bot);left:18px;z-index:5;pointer-events:none}
+.taps.float>*{pointer-events:auto}
+.tapb{width:132px;height:132px;flex:none;border-radius:50%;background:var(--o);color:var(--k);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;touch-action:none;box-shadow:0 10px 36px rgba(0,0,0,.6)}
+.tapb .num{font:700 42px/1 var(--fam)}.tapb small{font-size:13px;font-weight:650}
+.tapb.hit{animation:hit .16s ease-out}@keyframes hit{from{transform:scale(.93)}}
+.tapdo{width:150px;display:flex;flex-direction:column;gap:8px}.tapdo.off{visibility:hidden}.tapdo .btn{min-height:44px}
+.taps.float .tapdo{background:var(--sf);border-radius:20px;padding:10px;width:164px;box-shadow:0 10px 36px rgba(0,0,0,.6)}.taps.float .tapdo .ghost{background:var(--sf2)}
+.taps:not(.float){justify-content:center;min-height:200px}.taps:not(.float) .tapb{width:168px;height:168px}.taps:not(.float) .tapb .num{font-size:54px}
