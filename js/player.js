@@ -66,12 +66,12 @@ export const tv = {
   load(l) { this.id = l.id; this.seen = ''; this.bad = false; this.run('loadVideoById', l.id, l.start || 0); },
   show(box, l, tell) {
     this.box = box; this.tell = tell; if (!this.armed) this.start(l); this.armed = false; this.place(); this.look();
-    this.timers.forEach(clearTimeout); this.timers = [setTimeout(() => this.place(), 90), setTimeout(() => this.place(), 400), setTimeout(() => { if (this.ready && !this.playing) this.say('tap'); }, 3500),
+    this.timers.forEach(clearTimeout); this.timers = [setTimeout(() => this.place(), 90), setTimeout(() => this.place(), 400), setTimeout(() => { if (this.box !== box || !this.ready || this.playing || this.bad) return; if (this.seen !== l.id) this.build(l, true); /* the player still holds another video */ else this.say('tap'); }, 3500),
       setTimeout(() => { if (this.box === box && !this.ready) { this.say('error', navigator.onLine === false ? 'You are offline, so the video cannot load.' : 'YouTube is taking long to answer. Check your internet.'); this.look(true); } }, LATE)];
     return () => { if (this.box === box) this.box = this.tell = null; };
   },
   say(what, text) { if (this.box) this.tell?.(what, text); },
-  look(anyway) { document.querySelector('#tv').className = this.box ? this.ready || anyway ? 'on' : 'on soon' : ''; if (this.box && !this.playing) this.say(this.ready ? 'ready' : 'load'); },
+  look(anyway) { document.querySelector('#tv').className = this.box ? this.ready || anyway ? 'on' : 'on soon' : ''; if (this.box) this.say(this.playing ? 'play' : this.ready ? 'ready' : 'load'); },
   place() {
     if (!this.box?.isConnected) return; const a = this.box.getBoundingClientRect(), s = document.querySelector('#shell').getBoundingClientRect(), t = document.querySelector('#tv').style;
     t.left = a.left - s.left + 'px'; t.top = a.top - s.top + 'px'; t.width = a.width + 'px'; t.height = a.height + 'px';

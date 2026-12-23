@@ -3,7 +3,7 @@ import { siteName } from '../paste.js';
 import { S, sides, M, photoBlob, saveRecord, list, saveThing, moods, matchesOf } from '../store.js';
 import { cover, stickers, dots, fill } from '../covers.js';
 import { parseLink, resolveLink, embed, openURL, tv, pausePlayer, resumePlayer } from '../player.js';
-import { fit, findVideos } from '../lookup.js';
+import { fit, sameTrack, findVideos } from '../lookup.js';
 import { tracksNow } from '../collection.js';
 import * as drive from '../drive.js';
 import { PREVIEW } from '../config.js';
@@ -13,6 +13,7 @@ import { crateSheet } from './crates.js';
 import { rescanSheet } from './add.js';
 import { mixPanel } from './mix.js';
 import { floating } from './tapping.js';
+import { way, askWay, forgetOnce } from './where.js';
 import { withValues } from '../tempo.js';
 
 /* In the player (playing is true or false) a track's name plays it. On the record page it opens the track's info. */
@@ -22,23 +23,40 @@ const iPhone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platfo
 /* Hands the track to the YouTube app, where YouTube Premium keeps it playing with the screen locked. An iPhone Home Screen app
    would open a web address in a small browser of its own, so there it asks for the YouTube app by name. */
 const openOut = (r, t) => {
-  const l = t.link || sureVideo(r, t), url = l ? openURL(l) : `https://www.youtube.com/results?search_query=${encodeURIComponent([r.artist, t.title || r.title].filter(Boolean).join(' '))}`;
+  const l = linkOf(r, t), url = l ? openURL(l) : `https://www.youtube.com/results?search_query=${encodeURIComponent([r.artist, t.title || r.title].filter(Boolean).join(' '))}`;
   pausePlayer();
   const web = () => window.open(url, '_blank', 'noopener');
   if (!iPhone || !url.startsWith('https://www.youtube.com/')) return web();
   location.href = url.replace('https://', 'youtube://');
   setTimeout(() => { if (!document.hidden) toast('YouTube app did not open?', 'Use the browser', web); }, 2500);
 };
-/* A video listed for this record under the track's own name is played straight away. */
-const sureVideo = (r, t) => { if (!t.title) return null; const v = (r.videos || []).map(v => ({ v, l: parseLink(v.uri), f: fit(t.title, v.title, '') })).filter(x => x.l && x.f >= .84); return v.length === 1 ? { ...v[0].l, title: v[0].v.title } : null; };
-const playTrack = async (id, tid, replace) => {
-  const r = S.records.get(id), t = r.tracks.find(x => x.id === tid), l = t.link ? null : sureVideo(r, t);
-  if (!PREVIEW) tv.start(t.link || l);
-  if (l) { const c = structuredClone(r); c.tracks.find(x => x.id === tid).link = l; await saveRecord(c); }
-  return go(`/${t.link || l ? 'play' : 'link'}/${id}/${tid}`, replace);
+/* A video listed for this record under the track's own name is played straight away, unless two tracks have that name. */
+const listed = (r, t) => { if (!t.title) return null; const v = (r.videos || []).map(v => ({ v, l: parseLink(v.uri) })).filter(x => x.l && sameTrack(r, t, x.v.title)); return v.length === 1 ? { ...v[0].l, title: v[0].v.title } : null; };
+const sureVideo = (r, t) => { const l = listed(r, t); return l && !r.tracks.some(x => x.id !== t.id && listed(r, x)?.id === l.id) ? l : null; };
+/* The link to play. Before 2.2 look-alike names could give two tracks one video: such a link is checked again, unless you chose it yourself. */
+const linkOf = (r, t) => { const l = t.link; return !l ? sureVideo(r, t) : l.mine || l.type !== 'yt' || !r.tracks.some(x => x.id !== t.id && x.link?.id === l.id) ? l : sureVideo(r, t); };
+/* The part of playing that must happen inside the tap. */
+const playNow = (r, t) => {
+  if (PREVIEW) return; const l = linkOf(r, t), w = way();
+  if (w === 'yt') tv.start(l); else if (w === 'sc') { if (t.link?.mine) tv.start(l); } else if (w === 'app' && opensOut(r, t)) openOut(r, t);
+};
+/* The YouTube app gets the track's video, or a search for it. It waits when there is a list to choose from, or a SoundCloud link. */
+const opensOut = (r, t) => { const l = linkOf(r, t); return l ? l.type === 'yt' : !(r.videos || []).length; };
+/* away: where to go when the music plays outside Crate. started: playNow has already run. */
+const playTrack = async (id, tid, { replace, away, started } = {}) => {
+  const r = S.records.get(id), t = r.tracks.find(x => x.id === tid);
+  if (!started) { forgetOnce(); if (!way()) return askWay({ now: () => playNow(r, t), then: () => playTrack(id, tid, { replace, away, started: true }) }); playNow(r, t); }
+  const w = way(), l = linkOf(r, t);
+  if (w === 'app' && opensOut(r, t)) return away && go(away, replace);
+  if (w === 'sc' && t.link?.type !== 'sc' && !t.link?.mine) return go(`/link/${id}/${tid}`, replace);
+  if (l && l !== t.link) { const c = structuredClone(r); c.tracks.find(x => x.id === tid).link = l; await saveRecord(c); }
+  return go(`/${l ? 'play' : 'link'}/${id}/${tid}`, replace);
 };
 /* A suggestion plays when it has a video. Otherwise its record opens, ready for the turntable. */
-const mixed = replace => (r, t) => t && (t.link || sureVideo(r, t)) ? playTrack(r.id, t.id, replace) : go('/record/' + r.id);
+const mixed = replace => {
+  const has = (r, t) => t && (linkOf(r, t)); let started = false;
+  return { now: (r, t) => { forgetOnce(); started = !!(has(r, t) && way()); if (started) playNow(r, t); }, then: (r, t) => has(r, t) ? playTrack(r.id, t.id, { replace, away: '/record/' + r.id, started }) : go('/record/' + r.id) };
+};
 const playAct = r => b => playTrack(r.id, b.dataset.v);
 
 export function main({ id }) {
@@ -56,7 +74,7 @@ export function main({ id }) {
     ${r.ref ? `<p class="mut xs" style="margin-top:14px">${r.ref.src === 'discogs' ? 'Data provided by' : 'Release data from'} <a href="${esc(r.ref.url)}" target="_blank" rel="noopener" style="color:inherit">${src}</a></p>` : ''}</main>${tabs('Shelf')}`,
     after: async el => {
       fill(el); const pin = $('.pin', el), hero = $('.hero', el), h1 = $('h1', el), bar = () => { const edge = 60 + parseFloat(getComputedStyle(pin.firstElementChild).marginTop) - 8, top = el.getBoundingClientRect().top + edge; pin.classList.toggle('solid', hero.getBoundingClientRect().bottom < top + 2); pin.classList.toggle('named', h1.getBoundingClientRect().bottom < top + 6); }; el.addEventListener('scroll', bar, { passive: true }); unbar = () => el.removeEventListener('scroll', bar);
-      if (!PREVIEW) for (const t of r.tracks) { const l = t.link || sureVideo(r, t); if (l?.type === 'yt') { tv.warm(l); break; } }
+      if (!PREVIEW && ['', 'yt'].includes(way())) for (const t of r.tracks) { const l = linkOf(r, t); if (l?.type === 'yt') { tv.warm(l); break; } }
       if (r.bare) tracksNow(id).then(ok => ok && !dead && !sheetState.acts && render()).catch(e => { if (!dead && $('#tr')) $('#tr').textContent = 'No tracks yet. ' + e.message; });
       if (!r.photo) return; let b = r.loc === 'here' ? await photoBlob(id) : null;
       if (!b && r.loc !== 'here') { b = await drive.viewSharp(r); if (b && !dead && $('#aw')) $('#aw').textContent = 'Packed away. Sharp photo loaded from your backup.'; }
@@ -82,7 +100,7 @@ export function play({ id, tid }) {
     ${t.note ? `<div class="card h" style="align-items:flex-start">${ic('note', 20)}<span class="grow" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(t.note)}</span></div>` : ''}
     <h2>On this record</h2><div style="margin-top:-10px" id="here">${r.tracks.map(x => trackRow(r, x, x.id === tid)).join('')}</div></div></main>`,
     after: el => { $('#dock').innerHTML = floating.html(); floating.start($('#dock'), async bpm => { const c = structuredClone(S.records.get(id)), i = c.tracks.findIndex(x => x.id === tid); c.tracks[i] = withValues(c.tracks[i], { bpm }, 'tap'); await saveRecord(c); /* the page is not drawn again, because that would stop the video */ const u = S.records.get(id).tracks.find(x => x.id === tid); $('#now').innerHTML = now(u); rows(); toast(`${t.pos || 'Track'} saved at ${bpm} BPM`); }); if (PREVIEW) { $('#pl', el).innerHTML = '<div class="empty"><h2>Music plays here in the real app</h2><p class="mut">This look-around copy is not allowed to open the YouTube or SoundCloud player.</p></div>'; return; } stop = embed($('#pl', el), t.link, (what, m) => { const e = $('#er'); if (SAY[what]) { $('#say').textContent = SAY[what]; if (what === 'play') e.hidden = true; return; } if (e) { $('#say').textContent = ''; e.hidden = false; e.innerHTML = `<span>${esc(m)}</span><span class="mut sm">Choose another link, or open it in YouTube.</span>`; } }); }, leave: () => stop?.(),
-    acts: { tap: () => floating.open(), next: () => mixPanel(id, tid, mixed(true), { pause: pausePlayer, resume: resumePlayer }), mix: b => pairSheet(id, b.dataset.v, rows), st: () => go(`/stickers/${id}/${tid}`), ln: () => go(`/link/${id}/${tid}`), out: b => openOut(r, r.tracks.find(x => x.id === b.dataset.v)), play: b => b.dataset.v === tid ? resumePlayer() : playTrack(id, b.dataset.v, true) }
+    acts: { tap: () => floating.open(), next: () => mixPanel(id, tid, mixed(true), { pause: pausePlayer, resume: resumePlayer }), mix: b => pairSheet(id, b.dataset.v, rows), st: () => go(`/stickers/${id}/${tid}`), ln: () => go(`/link/${id}/${tid}`), out: b => openOut(r, r.tracks.find(x => x.id === b.dataset.v)), play: b => b.dataset.v === tid ? resumePlayer() : playTrack(id, b.dataset.v, { replace: true }) }
   };
 }
 
@@ -90,16 +108,19 @@ const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 export function link({ id, tid }) {
   const r = S.records.get(id), t = r?.tracks.find(x => x.id === tid); if (!t) return null;
   const rate = vs => vs.map(v => ({ ...v, l: parseLink(v.uri), f: fit(t.title, `${v.title} ${v.by || ''}`, r.artist) })).filter(v => v.l).sort((a, b) => b.f - a.f).slice(0, 6);
-  let vids = rate(r.videos || []), on = t.link?.type === 'sc' ? 'sc' : 'yt', from = 'Videos listed for this record', busy = false, note = '', gone = false; const words = [r.artist, t.title || r.title].filter(Boolean).join(' '), q = encodeURIComponent(words);
+  let vids = rate(r.videos || []), on = t.link?.type === 'sc' || way() === 'sc' ? 'sc' : 'yt', from = 'Videos listed for this record', busy = false, note = '', gone = false; const words = [r.artist, t.title || r.title].filter(Boolean).join(' '), q = encodeURIComponent(words);
   const site = () => on === 'yt' ? ['YouTube', `https://www.youtube.com/results?search_query=${q}`] : ['SoundCloud', `https://soundcloud.com/search?q=${q}`];
   const body = () => `${on === 'yt' && busy ? '<div class="spin"></div>' : ''}${on === 'yt' && note ? `<p class="mut">${esc(note)}</p>` : ''}${on === 'yt' && vids.length ? `<div class="lab">${from}</div>${vids.map((v, i) => `<button type="button" class="vid ${v.l.id === t.link?.id ? 'on' : ''}" data-a="v" data-v="${i}"><span class="im" style="background-image:url(https://i.ytimg.com/vi/${v.l.id}/mqdefault.jpg)">${ic('play', 22)}</span><span class="col grow"><span class="b">${esc(v.title)}</span>${v.dur || v.by ? `<span class="mut sm">${v.dur ? mmss(v.dur) : esc(v.by)}</span>` : ''}<span class="here">Listen here</span></span></button>`).join('')}` : ''}
     <div class="card" style="gap:12px"><span class="b lg">${vids.length && on === 'yt' ? 'Not the right one?' : 'Two steps, once per track'}</span><span><b>1.</b> Find the track, tap Share, then Copy link.</span><a class="btn s" href="${site()[1]}" target="_blank" rel="noopener" style="${vids.length && on === 'yt' ? 'background:var(--sf2);color:var(--ink)' : ''}">${ic('search', 20)}<span>Find it on ${site()[0]}</span></a><span><b>2.</b> Come back here and tap Paste and listen.</span>${btn('Paste and listen', 'paste', 'ghost s', 'play')}</div>
     ${on === 'yt' && !S.set.yt ? `<button type="button" class="link sm mut" data-go="/autofill">Let Crate find the tracks by itself${ic('next', 16)}</button>` : ''}`;
-  const use = async l => { if (!PREVIEW) tv.start(l); l = await resolveLink(l); const c = structuredClone(S.records.get(id)); c.tracks.find(x => x.id === tid).link = { ...l, title: l.title || '' }; await saveRecord(c); go(`/play/${id}/${tid}`, true); };
+  const use = async l => {
+    const out = l.type === 'yt' && way() === 'app'; if (!PREVIEW) out ? openOut(r, { ...t, link: l }) : tv.start(l);
+    l = await resolveLink(l); const c = structuredClone(S.records.get(id)); c.tracks.find(x => x.id === tid).link = { ...l, title: l.title || '', mine: true }; await saveRecord(c); out ? back('/record/' + id) : go(`/play/${id}/${tid}`, true);
+  };
   const foot = () => !!$('#ln')?.value.trim();
   const up = () => { if (gone) return; $('#bd').innerHTML = body(); $('#use').hidden = !foot(); };
   const hunt = async () => {
-    if (PREVIEW || !S.set.yt || !words || t.link || vids[0]?.f >= .84) return; busy = true; up();
+    if (PREVIEW || !S.set.yt || !words || linkOf(r, t) || vids.some(v => sameTrack(r, t, v.title))) return; busy = true; up();
     try { const v = rate(await findVideos(words)); vids = [...v, ...vids]; from = 'Found on YouTube'; note = v.length ? v[0].f < .5 ? 'No clear match. Check before you pick one.' : '' : 'YouTube has nothing under this name. Try SoundCloud.'; } catch (e) { note = e.message; }
     busy = false; up();
   };

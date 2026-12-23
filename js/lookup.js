@@ -126,3 +126,17 @@ export function fit(track, video, artist = '') {
   const hit = w.filter(x => v.includes(x)).length / w.length, a = norm(artist).split(/[^a-z0-9]+/).filter(x => x.length > 2);
   return hit * .85 + (a.length ? a.filter(x => v.includes(x)).length / a.length * .15 : 0);
 }
+
+/* Whether a video is surely this track and not a look-alike: "Talk-2" is not "Talk-1", and "Lift" is not "Lift (Dub)".
+   Titles are cut at spaced dashes and brackets; the track's name must be one whole piece. */
+const pieces = s => String(s || '').split(/\s[-–—|:~]+\s|[()[\]{}|"“”/]|\s\/\s/).map(x => norm(x).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()).filter(Boolean);
+const PLAIN = /^(original|original mix|original version)$/, OTHER = /\b(remix|rmx|mix|dub|edit|version|rework|refix|vip|instrumental|acapella|a cappella|reprise|live|part|pt|medley|preview|snippets?|megamix)\b/, SPOT = '[a-h][1-9]?';
+export function sameTrack(r, t, video) {
+  const want = pieces(t.title).filter(x => !PLAIN.test(x)), have = pieces(video).filter(x => !PLAIN.test(x)), pos = norm(t.pos || ''); if (!want.length) return false;
+  let spot = ''; const bare = x => { const m = new RegExp(`^(${SPOT}) (.+)$`).exec(x) || new RegExp(`^(.+) (${SPOT})$`).exec(x); if (!m) return x; const a = new RegExp(`^${SPOT}$`).test(m[1]); spot = a ? m[1] : m[2]; return a ? m[2] : m[1]; };
+  for (const w of want) if (!have.includes(w) && !have.some(h => bare(h) === w)) return false;
+  spot ||= have.find(h => new RegExp(`^${SPOT}$`).test(h) && !want.includes(h)) || ''; if (spot && pos && spot !== pos) return false;
+  const known = [...want, ...pieces(r.title), ...pieces(r.artist), ...pieces(r.label), ...pieces(r.cat)];
+  if (have.some(h => OTHER.test(h) && !known.includes(h) && !want.includes(bare(h)))) return false;
+  return !r.tracks.some(x => x.id !== t.id && x.title && pieces(x.title).length && !pieces(x.title).every(p => known.includes(p)) && pieces(x.title).every(p => have.includes(p))); // a video of several tracks
+}

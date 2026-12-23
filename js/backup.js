@@ -17,7 +17,7 @@ const ids = x => Array.isArray(x) ? x.map(id).filter(Boolean) : [];
 const num = x => Number.isFinite(x) ? x : 0;
 const color = x => /^#[0-9a-f]{6}$/i.test(x) ? x : '#a8a29e';
 const objs = x => Array.isArray(x) ? x.filter(o => o && typeof o === 'object' && id(o.id)) : [];
-const link = l => !l || typeof l !== 'object' ? undefined : l.type === 'yt' && /^[\w-]{11}$/.test(l.id) ? { type: 'yt', id: l.id, start: num(l.start), title: str(l.title) } : l.type === 'sc' && /^https:\/\/(api\.)?soundcloud\.com\//.test(l.url) ? { type: 'sc', url: l.url, title: str(l.title) } : undefined;
+const link = l => !l || typeof l !== 'object' ? undefined : l.type === 'yt' && /^[\w-]{11}$/.test(l.id) ? { type: 'yt', id: l.id, start: num(l.start), title: str(l.title), ...(l.mine === true ? { mine: true } : {}) } : l.type === 'sc' && /^https:\/\/(api\.)?soundcloud\.com\//.test(l.url) ? { type: 'sc', url: l.url, title: str(l.title) } : undefined;
 const from = s => { const o = {}; for (const f of ['bpm', 'key']) if (['mic', 'tap', 'typed', 'rb', 'web'].includes(s?.[f])) o[f] = s[f]; return Object.keys(o).length ? o : null; };
 export function clean(d) {
   if (!d || d.app !== 'crate' || !Array.isArray(d.records)) throw new Error('This is not a Crate backup.');

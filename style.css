@@ -263,3 +263,7 @@ textarea.in{height:auto;min-height:92px;padding:12px 14px;line-height:1.45;resiz
 #upright{display:flex;position:fixed;inset:0;z-index:100000;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#1f1e21;color:#f3f0ea;font-size:18px;touch-action:none}
 #upright p{margin:0}
 }
+/* where to listen */
+.way{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:var(--sf2);border-radius:18px;padding:13px 16px}.way.on{box-shadow:0 0 0 2px var(--o)}
+.wi{width:44px;height:44px;flex:none;border-radius:50%;background:var(--o);color:var(--k);display:flex;align-items:center;justify-content:center}
+.keep{display:flex;align-items:center;gap:12px;min-height:44px;width:100%;text-align:left}.keep .box{width:26px;height:26px;border-radius:8px;flex:none;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 0 0 2px var(--line);color:transparent}.keep.on .box{background:var(--o);color:var(--k);box-shadow:none}

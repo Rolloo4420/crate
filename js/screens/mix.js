@@ -48,7 +48,7 @@ export function mixPanel(rid, tid, pick, player) {
   openSheet(`<div id="mixt" class="col" style="gap:14px"></div><div id="mixb"></div>`, {
     use: b => set({ use: { ...rules(), [b.dataset.v]: !rules()[b.dataset.v] } }), where: b => { where = b.dataset.v; return set({ where }); }, all: () => { where = 'all'; return set({ where }); },
     tr: b => { t = r.tracks.find(x => x.id === b.dataset.v); paint(); }, info: async () => { await closeSheet(); go(`/stickers/${rid}/${t.id}`); },
-    pick: async b => { const x = found[+b.dataset.v]; await closeSheet(); pick(x.r, x.t); }
+    pick: async b => { const x = found[+b.dataset.v]; pick.now(x.r, x.t); await closeSheet(); return pick.then(x.r, x.t); }
   }, s => {
     const veil = s.parentElement, video = $('#pl'); veil.classList.add('side'); s.setAttribute('aria-label', 'Mix next');
     /* in the player the panel starts under the video, which must stay visible while it plays */
