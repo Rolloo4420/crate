@@ -23,7 +23,7 @@ const setPic = b => { if (picURL) URL.revokeObjectURL(picURL); picURL = b ? URL.
 const startNew = () => { N = { rec: blank(), pic: null, isNew: true }; };
 const myCover = (w, s) => { if (D.pic && !picURL) setPic(D.pic.photo); return `<div class="cw" style="width:${w}px">${picURL ? `<div class="cov"><img class="in-view" alt="Sleeve photo" src="${picURL}"></div>` : cover(D.rec)}${s ? onCover(D.rec.moods, s, 5) : ''}</div>`; };
 
-const TIP = { sleeve: 'Line up the sleeve inside the corners', label: 'Fill the ring with the label. Keep the text upright.', code: 'Point at the barcode on the back' };
+const TIP = { sleeve: 'Line up the sleeve inside the corners', label: 'Take a photo of the round label in the middle of the record. Crate reads the catalogue number and finds the record for you.', code: 'Point at the barcode on the back' };
 /* mode stays as it was left, because records are often added one after another. label is what was read from the last label photo. */
 let mode = 'sleeve', label = null;
 export function camera() {
@@ -31,7 +31,7 @@ export function camera() {
   const off = () => { stream?.getTracks().forEach(t => t.stop()); stream = null; }, stop = () => { dead = true; scan = false; off(); document.removeEventListener('visibilitychange', watch); };
   const html = `<main class="cam"><div class="row" style="padding:8px 18px 14px">${ib('x', 'Close', 'data-back')}<h1 class="grow" style="font-size:21px">${forEdit ? 'New photo' : 'Add a record'}</h1><span id="fl" hidden>${ib('flash', 'Light', 'data-a="flash"')}</span></div>
   <div class="view"><video playsinline muted autoplay></video><div class="guide ${mode}"><i></i><i></i><i></i><i></i></div><div id="no" class="empty" hidden style="position:absolute;inset:0;justify-content:center;background:#17151a"></div></div>
-  <div style="padding:18px 18px var(--bot);display:flex;flex-direction:column;gap:16px;align-items:center"><p id="tip" class="center" aria-live="polite">${TIP[mode]}</p>${forEdit ? '' : `<div class="seg" id="md" style="width:100%">${modes()}</div>`}
+  <div style="padding:18px 18px var(--bot);display:flex;flex-direction:column;gap:16px;align-items:center"><p id="tip" class="center" aria-live="polite">${TIP[mode]}</p>${forEdit ? '' : `<p id="once" class="center mut sm" style="margin-top:-10px" hidden>The first time downloads about 17 MB</p><div class="seg" id="md" style="width:100%">${modes()}</div>`}
   <div class="row" style="gap:44px"><button type="button" class="sq" aria-label="Choose from photos" data-a="pick">${ic('photo')}</button><button type="button" class="shut" aria-label="Take photo" data-a="shoot" disabled></button><span style="width:52px;flex:none"></span></div>
   ${forEdit ? '' : `<div class="row" style="gap:10px;width:100%">${btn('Search instead', 'find', 'ghost', '', 'style="font-size:15px"')}${btn('Type it myself', 'type', 'ghost', '', 'style="font-size:15px"')}</div>`}</div>
   <input type="file" accept="image/*" id="file" hidden></main>`;
@@ -69,20 +69,24 @@ export function camera() {
       const pickFile = async i => { const f = i.files[0]; i.value = ''; if (!f) return; try { pending = { ...pending, img: await loadImage(f) }; go('/add/crop'); } catch (e) { fail(e); } };
       $('#file', el).onchange = e => pickFile(e.target);
       watch = () => { if (document.hidden) off(); else if (!dead && !stream) start(); }; document.addEventListener('visibilitychange', watch);
-      if (scan) $('.shut', el).style.visibility = 'hidden'; if (mode === 'label') warm().catch(() => { });
+      if (scan) $('.shut', el).style.visibility = 'hidden'; if (mode === 'label') getReader();
       return start();
     },
     acts: {
       pick: () => $('#file').click(), on: () => { asking = false; return start(); },
       shoot: async b => { const v = $('video'); if (!v.videoWidth) return; b.disabled = true; try { const x = boxOf(v, $('.guide')); scan = false; await got(v, { x: x.x, y: x.y + (x.h - x.w) / 2, s: x.w }); } catch (e) { fail(e); } finally { b.disabled = false; } },
       flash: async () => { lit = !lit; await stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: lit }] }); },
-      mode: b => { mode = b.dataset.v; const was = scan; scan = mode === 'code'; $('#md').innerHTML = modes(); $('.guide').className = 'guide ' + mode; $('.shut').style.visibility = scan ? 'hidden' : ''; if (stream) $('#tip').textContent = TIP[mode]; if (scan && !was && stream) loop(); if (mode === 'label') warm().catch(() => { }); },
+      mode: b => { mode = b.dataset.v; const was = scan; scan = mode === 'code'; $('#md').innerHTML = modes(); $('.guide').className = 'guide ' + mode; $('.shut').style.visibility = scan ? 'hidden' : ''; if (stream) $('#tip').textContent = TIP[mode]; if (mode !== 'label') $('#once').hidden = true; if (scan && !was && stream) loop(); if (mode === 'label') getReader(); },
       find: () => { startNewIfNone(); findQ = ''; label = null; go('/add/find'); }, type: () => { startNewIfNone(); label = null; go('/add/details'); }
     }
   };
 }
 const startNewIfNone = () => { if (!N) startNew(); use(N); };
-const modes = () => [['sleeve', 'Sleeve'], ['label', 'Label'], ['code', 'Barcode']].filter(([v]) => v !== 'label' || canRead()).map(([v, l]) => `<button type="button" data-a="mode" data-v="${v}" class="${v === mode ? 'on' : ''}" aria-pressed="${v === mode}">${l}</button>`).join('');
+const modes = () => [['sleeve', 'Sleeve'], ['label', 'Label'], ['code', 'Barcode']].filter(([v]) => v !== 'label' || canRead()).map(([v, l]) => `<button type="button" data-a="mode" data-v="${v}" class="${v === mode ? 'on' : ''}" aria-pressed="${v === mode}">${l}${v === 'label' ? ' <small class="beta">Beta</small>' : ''}</button>`).join('');
+async function getReader() {
+  try { if (!await caches.has('reader-1') && mode === 'label' && $('#once')) $('#once').hidden = false; } catch { }
+  warm().then(() => { if ($('#once')) $('#once').hidden = true; }, () => { });
+}
 /* The label at the size the reader likes, taken before the photo is made smaller for the shelf. */
 async function square(src, b) { const n = Math.round(Math.min(1300, b.s)), c = document.createElement('canvas'); c.width = c.height = n; c.getContext('2d').drawImage(src, b.x, b.y, b.s, b.s, 0, 0, n, n); return createImageBitmap(c); }
 async function took(pic, read) {
@@ -170,7 +174,7 @@ function findScreen(isNew) {
     try {
       if (label.img) { say('Reading the label. The first time takes longer, because Crate fetches its reader.'); const img = label.img; label.img = null; try { label.lines = await readLabel(img); } catch (e) { console.error(e); label = null; if (my === run) show(`<p class="mut lg">The label reader did not start. ${navigator.onLine ? 'Try again, or type' : 'It needs the internet the first time. For now, type'} the catalogue number above.</p>`); return; } label.nums = numbers(label.lines); }
       if (my !== run) return; $('#q').value = findQ = label.nums[0] || bigWords(label.lines).slice(0, 2).join(' ');
-      if (!findQ) return show(`<p class="mut lg">Crate could not read this label. Get closer, avoid glare and keep the text upright, or type the number above.</p>${btn('Take it again', 'scan', 'ghost s')}`);
+      if (!findQ) return show(`<p class="mut lg">Crate could not read this label. Handwriting and fancy lettering are hard for it. Get closer and avoid glare, or type the number above.</p>${btn('Take it again', 'scan', 'ghost s')}`);
       say(`Read <b>${esc(findQ)}</b>. Looking it up…`); const r = await identify(label.lines); if (my !== run) return; hits = r; sel = -1;
       if (r[0]?.sure) { $('#q').value = findQ = r[0].q; return pick(0); }
       $('h1').textContent = r.length ? 'Is it one of these?' : 'Not found yet';
