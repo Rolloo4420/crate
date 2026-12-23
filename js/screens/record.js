@@ -11,6 +11,7 @@ import { go, back, render } from '../app.js';
 import { pill, pairSheet, pairStart, opened } from './pairs.js';
 import { crateSheet } from './crates.js';
 import { rescanSheet } from './add.js';
+import { mixPanel } from './mix.js';
 import { floating } from './tapping.js';
 import { withValues } from '../tempo.js';
 
@@ -35,6 +36,8 @@ const playTrack = async (id, tid, replace) => {
   if (l) { const c = structuredClone(r); c.tracks.find(x => x.id === tid).link = l; await saveRecord(c); }
   return go(`/${t.link || l ? 'play' : 'link'}/${id}/${tid}`, replace);
 };
+/* A suggestion plays when it has a video. Otherwise its record opens, ready for the turntable. */
+const mixed = replace => (r, t) => t && (t.link || sureVideo(r, t)) ? playTrack(r.id, t.id, replace) : go('/record/' + r.id);
 const playAct = r => b => playTrack(r.id, b.dataset.v);
 
 export function main({ id }) {
@@ -45,7 +48,7 @@ export function main({ id }) {
     html: `<div class="pin">${ib('back', 'Back', 'data-back')}<span class="t cut" aria-hidden="true">${esc(r.title || 'Untitled')}</span>${ib('edit', 'Edit record', `data-go="/edit/${esc(id)}"`)}</div><div class="hero"><div class="sleeve">${vinyl}${cover(r)}${stickers(r.moods, 34, 5)}</div></div>
     <main class="page" style="padding-top:18px;gap:4px"><h1 style="font-size:28px;overflow-wrap:anywhere">${esc(r.title || 'Untitled')}</h1><p class="mut">${[esc(r.artist), esc(line)].filter(Boolean).join('. ')}</p>
     ${[r.genre, r.cat].some(Boolean) ? `<p class="mut sm">${esc([r.genre, r.cat].filter(Boolean).join(', '))}</p>` : ''}
-    <div class="row" style="gap:10px;margin:12px 0 10px">${btn('Add to crate', 'crate', 's', 'crate')}${btn('Stickers', 'st', 'ghost s', 'mood')}</div>${btn('Rescan', 'scan', 'ghost s', 'search')}
+    <div class="row" style="gap:10px;margin:12px 0 10px">${btn('Add to crate', 'crate', 's', 'crate')}${btn('Stickers', 'st', 'ghost s', 'mood')}</div><div class="row" style="gap:10px">${btn('Mix next', 'next', 'ghost s', 'pair')}${btn('Rescan', 'scan', 'ghost s', 'search')}</div>
     ${r.loc === 'away' ? `<p class="mut sm row" style="margin-bottom:8px">${ic('box', 18)}<span id="aw">Packed away. The sharp photo is in your backup.</span></p>` : ''}
     ${r.tracks.length ? sides(r).map(([k, ts], i) => `<h2 style="margin-top:${i ? 14 : 4}px">${k ? 'Side ' + esc(k) : 'Tracks'}</h2>${ts.map(t => trackRow(r, t)).join('')}`).join('') : `<p class="mut" style="margin:8px 0" id="tr">${r.bare && S.set.discogs ? 'Getting the tracks from Discogs…' : 'No tracks yet.'}</p>${btn('Add the tracks', 'ed', 'ghost s')}`}
     <div style="margin-top:16px">${btn(matchesOf(id, null).length ? `This record mixes well with ${matchesOf(id, null).length}` : 'Add a record that mixes well', 'pair', 'ghost s', 'pair')}</div>
@@ -58,7 +61,7 @@ export function main({ id }) {
       const i = $('.sleeve img', el); if (b && !dead && i) { url = URL.createObjectURL(b); const f = new Image(); f.src = url; await f.decode().catch(() => { }); if (!dead) { i.onload = () => i.classList.add('in-view'); i.src = url; } }
     },
     leave: () => { dead = true; unbar?.(); if (url) setTimeout(() => URL.revokeObjectURL(url), 1000); },
-    acts: { play: playAct(r), mix: b => pairSheet(id, b.dataset.v), pair: () => pairStart(id), st: () => go('/stickers/' + id), ed: () => go('/edit/' + id), scan: () => rescanSheet(id), crate: () => crateSheet(id) }
+    acts: { next: () => mixPanel(id, null, mixed(false)), play: playAct(r), mix: b => pairSheet(id, b.dataset.v), pair: () => pairStart(id), st: () => go('/stickers/' + id), ed: () => go('/edit/' + id), scan: () => rescanSheet(id), crate: () => crateSheet(id) }
   };
 }
 
@@ -72,12 +75,13 @@ export function play({ id, tid }) {
     html: `<main><div class="row" style="position:sticky;top:0;z-index:4;background:var(--bg);padding:calc(var(--top) + 8px) 18px 12px">${ib('back', 'Back', 'data-back')}<div class="col grow"><h1 class="cut" style="font-size:18px">${esc(t.title || 'Untitled')}</h1><span class="mut sm cut">${esc(r.title)}, ${esc(t.pos)}</span></div></div>
     <div class="player" id="pl" ${t.link.type === 'sc' ? 'style="aspect-ratio:auto;height:300px"' : ''}></div><div class="page" id="pg" style="padding-top:16px;gap:14px;padding-bottom:calc(var(--bot) + 170px)">
     <p id="er" class="card" hidden></p><p class="mut sm" style="margin:-4px 0">If it does not start by itself, tap the ${t.link.type === 'yt' ? 'video' : 'player'}.</p><div class="row" style="gap:14px">${dots(t.moods, 24)}<span class="grow">${esc(M(t.moods).map(m => m.name).join(', ')) || '<span class="mut">No stickers on this track</span>'}</span><span class="b lg num" id="now">${now(t)}</span></div>
+    ${btn('Mix next', 'next', 's', 'pair')}
     <div class="row" style="gap:10px">${btn('Track info', 'st', 'ghost s', 'info')}${btn('Change link', 'ln', 'ghost s', 'link')}</div>
     ${btn(`Open in ${outName(t)}`, 'out', 'ghost s', 'out', `data-v="${esc(tid)}"`)}${t.link.type === 'yt' ? '<p class="mut sm" style="margin-top:-6px">With YouTube Premium it keeps playing there when you lock the phone.</p>' : ''}
     ${t.note ? `<div class="card h" style="align-items:flex-start">${ic('note', 20)}<span class="grow" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(t.note)}</span></div>` : ''}
     <h2>On this record</h2><div style="margin-top:-10px" id="here">${r.tracks.map(x => trackRow(r, x, x.id === tid)).join('')}</div></div></main>`,
     after: el => { $('#dock').innerHTML = floating.html(); floating.start($('#dock'), async bpm => { const c = structuredClone(S.records.get(id)), i = c.tracks.findIndex(x => x.id === tid); c.tracks[i] = withValues(c.tracks[i], { bpm }, 'tap'); await saveRecord(c); /* the page is not drawn again, because that would stop the video */ const u = S.records.get(id).tracks.find(x => x.id === tid); $('#now').innerHTML = now(u); rows(); toast(`${t.pos || 'Track'} saved at ${bpm} BPM`); }); if (PREVIEW) { $('#pl', el).innerHTML = '<div class="empty"><h2>Music plays here in the real app</h2><p class="mut">This look-around copy is not allowed to open the YouTube or SoundCloud player.</p></div>'; return; } stop = embed($('#pl', el), t.link, m => { const e = $('#er'); if (e) { e.hidden = false; e.innerHTML = `<span>${esc(m)}</span><span class="mut sm">Choose another link, or open it in YouTube.</span>`; } }); }, leave: () => stop?.(),
-    acts: { mix: b => pairSheet(id, b.dataset.v, rows), st: () => go(`/stickers/${id}/${tid}`), ln: () => go(`/link/${id}/${tid}`), out: b => openOut(r, r.tracks.find(x => x.id === b.dataset.v)), play: b => b.dataset.v === tid ? resume() : playTrack(id, b.dataset.v, true) }
+    acts: { next: () => mixPanel(id, tid, mixed(true)), mix: b => pairSheet(id, b.dataset.v, rows), st: () => go(`/stickers/${id}/${tid}`), ln: () => go(`/link/${id}/${tid}`), out: b => openOut(r, r.tracks.find(x => x.id === b.dataset.v)), play: b => b.dataset.v === tid ? resume() : playTrack(id, b.dataset.v, true) }
   };
 }
 

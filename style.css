@@ -236,3 +236,15 @@ textarea.in{height:auto;min-height:92px;padding:12px 14px;line-height:1.45;resiz
 /* links inside a sentence: easier to hit, without moving the lines apart */
 .page p a,.page li a{padding:10px 0;margin:-10px 0;position:relative}
 @media (max-width:374px){.track{gap:8px}.track .p{width:22px}.hear{min-width:48px}.hear span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+/* Mix next: slides in from the right and takes the place of the page under the video, with the same margins, colours and shapes */
+.veil.side{align-items:stretch;background:none}
+.side .sheet{max-height:none;overflow:hidden;border-radius:0;background:var(--bg);padding:calc(var(--top) + 8px) 18px 0;gap:14px;animation:in .22s ease-out;transition:transform .15s}
+.side.under .sheet{padding-top:16px}
+.side .sheet .ib,.side .sheet .seg,.side .sheet .chip:not(.on){background:var(--sf)}
+@keyframes in{from{transform:translateX(100%)}}
+.side #mixt{flex:none}.side #mixt .use{flex:1;justify-content:center;padding:0 6px}
+.side #mixb{flex:1;min-height:0;overflow:hidden auto;overscroll-behavior:contain;margin:0 -18px;padding:0 18px var(--bot)}
+.mixr{position:relative;display:flex;flex-direction:column;gap:6px;width:100%;padding:12px 0;border-bottom:1px solid var(--line)}
+.marks{display:flex;gap:6px}.marks>span{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;white-space:nowrap;min-height:26px;padding:0 5px;border-radius:9px;background:var(--sf2);color:var(--mut);font-size:13px;font-weight:650}
+.marks>.fit{background:rgba(127,209,168,.2);color:var(--ok)}.marks>.pr{background:var(--o);color:var(--k);flex:0 0 auto;padding:0 10px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
