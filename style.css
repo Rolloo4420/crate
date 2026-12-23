@@ -137,6 +137,7 @@ input[type=date].in{display:block;text-align:left;min-width:0}
 .guide{position:relative;width:min(80vw,86%);max-width:52vh;aspect-ratio:1}
 .guide i{position:absolute;width:34px;height:34px;border:solid #fff;border-width:0}
 .guide i:nth-child(1){left:0;top:0;border-width:3px 0 0 3px}.guide i:nth-child(2){right:0;top:0;border-width:3px 3px 0 0}.guide i:nth-child(3){left:0;bottom:0;border-width:0 0 3px 3px}.guide i:nth-child(4){right:0;bottom:0;border-width:0 3px 3px 0}
+.guide.label{border:3px solid #fff;border-radius:50%}.guide.label i{display:none}
 .guide.code{aspect-ratio:1.9}
 .shut{width:76px;height:76px;border-radius:50%;background:var(--ink);border:5px solid #0c0a0b;box-shadow:0 0 0 4px var(--ink)}
 .sq{width:52px;height:52px;border-radius:14px;background:var(--sf2);display:flex;align-items:center;justify-content:center}
