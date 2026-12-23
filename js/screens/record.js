@@ -10,8 +10,7 @@ import { go, back, render } from '../app.js';
 import { crateSheet } from './crates.js';
 import { rescanSheet } from './add.js';
 
-const trackRow = (r, t, playing) => `<div class="track two"><div class="row"><span class="p">${esc(t.pos)}</span><button type="button" class="n" data-go="/stickers/${esc(r.id)}/${esc(t.id)}" aria-label="${esc(t.title || 'Untitled')}, change stickers">${esc(t.title || 'Untitled')}</button>${dots(t.moods)}<span class="bpm num">${t.bpm || ''}${t.key ? `<span class="mut sm" style="display:block">${esc(t.key)}</span>` : ''}</span></div>
-  <div class="do"><button type="button" class="hear" data-a="play" data-v="${esc(t.id)}" aria-label="${playing ? 'Playing' : 'Listen to'} ${esc(t.title)}">${ic(playing ? 'pause' : 'play', 20)}<span>${playing ? 'Playing' : 'Listen'}</span></button><button type="button" class="hear out" data-a="out" data-v="${esc(t.id)}" aria-label="Open ${esc(t.title)} in ${outName(t)}">${ic('out', 18)}<span>Open in ${outName(t)}</span></button></div></div>`;
+const trackRow = (r, t, playing) => `<div class="track"><span class="p">${esc(t.pos)}</span><button type="button" class="n" data-go="/stickers/${esc(r.id)}/${esc(t.id)}" aria-label="${esc(t.title || 'Untitled')}, change stickers">${esc(t.title || 'Untitled')}</button>${dots(t.moods)}${t.bpm || t.key ? `<span class="bpm num">${t.bpm || ''}${t.key ? `<span class="mut sm" style="display:block">${esc(t.key)}</span>` : ''}</span>` : ''}<button type="button" class="hear" data-a="play" data-v="${esc(t.id)}" aria-label="${playing ? 'Playing' : 'Listen to'} ${esc(t.title)}">${ic(playing ? 'pause' : 'play', 20)}<span>${playing ? 'Playing' : 'Listen'}</span></button></div>`;
 const outName = t => t.link?.type === 'sc' ? 'SoundCloud' : 'YouTube';
 const iPhone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 /* Hands the track to the YouTube app, where YouTube Premium keeps it playing with the screen locked. An iPhone Home Screen app
@@ -46,13 +45,13 @@ export function main({ id }) {
     ${r.tracks.length ? sides(r).map(([k, ts], i) => `<h2 style="margin-top:${i ? 14 : 4}px">${k ? 'Side ' + esc(k) : 'Tracks'}</h2>${ts.map(t => trackRow(r, t)).join('')}`).join('') : `<p class="mut" style="margin:8px 0">No tracks yet.</p>${btn('Add the tracks', 'ed', 'ghost s')}`}
     ${r.ref ? `<p class="mut xs" style="margin-top:14px">Release data from <a href="${esc(r.ref.url)}" target="_blank" rel="noopener" style="color:inherit">${src}</a></p>` : ''}</main>${tabs('Shelf')}`,
     after: async el => {
-      fill(el); const pin = $('.pin', el), hero = $('.hero', el), bar = () => pin.classList.toggle('solid', el.scrollTop > hero.offsetHeight - 66 - parseFloat(getComputedStyle(pin.firstElementChild).marginTop)); el.addEventListener('scroll', bar, { passive: true }); unbar = () => el.removeEventListener('scroll', bar);
+      fill(el); const pin = $('.pin', el), hero = $('.hero', el), h1 = $('h1', el), bar = () => { const edge = 60 + parseFloat(getComputedStyle(pin.firstElementChild).marginTop) - 8, top = el.getBoundingClientRect().top + edge; pin.classList.toggle('solid', hero.getBoundingClientRect().bottom < top + 2); pin.classList.toggle('named', h1.getBoundingClientRect().bottom < top + 6); }; el.addEventListener('scroll', bar, { passive: true }); unbar = () => el.removeEventListener('scroll', bar);
       if (!r.photo) return; let b = r.loc === 'here' ? await photoBlob(id) : null;
       if (!b && r.loc !== 'here') { b = await drive.viewSharp(r); if (b && !dead && $('#aw')) $('#aw').textContent = 'Packed away. Sharp photo loaded from your backup.'; }
       const i = $('.sleeve img', el); if (b && !dead && i) { url = URL.createObjectURL(b); const f = new Image(); f.src = url; await f.decode().catch(() => { }); if (!dead) { i.onload = () => i.classList.add('in-view'); i.src = url; } }
     },
     leave: () => { dead = true; unbar?.(); if (url) setTimeout(() => URL.revokeObjectURL(url), 1000); },
-    acts: { play: playAct(r), out: b => openOut(r, r.tracks.find(x => x.id === b.dataset.v)), st: () => go('/stickers/' + id), ed: () => go('/edit/' + id), scan: () => rescanSheet(id), crate: () => crateSheet(id) }
+    acts: { play: playAct(r), st: () => go('/stickers/' + id), ed: () => go('/edit/' + id), scan: () => rescanSheet(id), crate: () => crateSheet(id) }
   };
 }
 
