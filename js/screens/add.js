@@ -1,0 +1,176 @@
+import { $, $$, here, esc, ic, dot, ib, btn, head, field, seg, toast, uid, ask, closeSheet, openSheet, sheetHead } from '../ui.js';
+import * as db from '../db.js';
+import { S, blank, newTrack, saveRecord, sides, sideOf, cleanBpm, moods, thumbBlob, norm, list, M } from '../store.js';
+import { makePhoto, loadImage } from '../photo.js';
+import { find as lookup, details as getDetails, source, LookupError } from '../lookup.js';
+import { read } from '../scan.js';
+import { stickers as onCover, cover, fill } from '../covers.js';
+import { go, back, render, fail } from '../app.js';
+
+/* The record being added or edited. New ones survive the app being closed halfway. */
+let N = null, E = null, D = null, picURL = null, pending = null; // N: new one, E: edited one, D: the one on screen. {rec, pic, isNew, at, kind}
+const use = d => { if (D !== d) { setPic(null); D = d; } return d; };
+export async function loadDraft() { const d = await db.get('kv', 'draft').catch(() => null); if (d) N = { ...d, pic: d.pic ? { ...d.pic, photo: new Blob([d.pic.photo], { type: 'image/jpeg' }), thumb: new Blob([d.pic.thumb], { type: 'image/jpeg' }) } : null }; }
+const keep = async at => { if (!D?.isNew) return; D.at = at; await db.put('kv', 'draft', { ...D, pic: D.pic ? { ...D.pic, photo: await D.pic.photo.arrayBuffer(), thumb: await D.pic.thumb.arrayBuffer() } : null }).catch(() => { }); };
+export const hasDraft = () => N?.at && (N.pic || N.rec.title) ? N.at : null;
+const drop = async () => { const n = D?.isNew; if (n) N = null; else E = null; use(null); if (n) await db.del('kv', 'draft').catch(() => { }); };
+const setPic = b => { if (picURL) URL.revokeObjectURL(picURL); picURL = b ? URL.createObjectURL(b) : null; };
+const startNew = () => { N = { rec: blank(), pic: null, isNew: true }; };
+const myCover = (w, s) => { if (D.pic && !picURL) setPic(D.pic.photo); return `<div class="cw" style="width:${w}px">${picURL ? `<div class="cov"><img class="in-view" alt="Sleeve photo" src="${picURL}"></div>` : cover(D.rec.photo ? D.rec.id : '')}${s ? onCover(D.rec.moods, s, 5) : ''}</div>`; };
+
+export function camera() {
+  const forEdit = pending?.edit; let stream, dead = false, scan = false, lit = false;
+  const stop = () => { dead = true; stream?.getTracks().forEach(t => t.stop()); };
+  const html = `<main class="cam"><div class="row" style="padding:8px 18px 14px">${ib('x', 'Close', 'data-back')}<h1 class="grow" style="font-size:21px">${forEdit ? 'New photo' : 'Add a record'}</h1><span id="fl" hidden>${ib('flash', 'Light', 'data-a="flash"')}</span></div>
+  <div class="view"><video playsinline muted autoplay></video><div class="guide"><i></i><i></i><i></i><i></i></div><div id="no" class="empty" hidden style="position:absolute;inset:0;justify-content:center;background:#17151a"></div></div>
+  <div style="padding:18px 18px var(--bot);display:flex;flex-direction:column;gap:20px;align-items:center"><p id="tip" aria-live="polite">Line up the sleeve inside the corners</p>
+  <div class="row" style="gap:44px"><button type="button" class="sq" aria-label="Choose from photos" data-a="pick">${ic('photo')}</button><button type="button" class="shut" aria-label="Take photo" data-a="shoot" disabled></button>${forEdit ? '<span style="width:52px"></span>' : `<button type="button" class="sq" aria-label="Scan barcode" aria-pressed="false" id="sc" data-a="scan">${ic('bar')}</button>`}</div>
+  ${forEdit ? '' : `<div class="row" style="gap:10px;width:100%">${btn('Search instead', 'find', 'ghost', '', 'style="font-size:15px"')}${btn('Type it myself', 'type', 'ghost', '', 'style="font-size:15px"')}</div>`}</div>
+  <input type="file" accept="image/*" id="file" hidden><input type="file" accept="image/*" capture="environment" id="cap" hidden></main>`;
+  /* the guide square, in the video's own pixels */
+  const boxOf = (v, g) => { const a = v.getBoundingClientRect(), b = g.getBoundingClientRect(), k = Math.max(a.width / v.videoWidth, a.height / v.videoHeight), ox = (a.width - v.videoWidth * k) / 2, oy = (a.height - v.videoHeight * k) / 2; return { x: (b.left - a.left - ox) / k, y: (b.top - a.top - oy) / k, w: b.width / k, h: b.height / k }; };
+  const got = async (src, box) => { const pic = await makePhoto(src, box); await took(pic); };
+  const loop = async () => {
+    const c = document.createElement('canvas');
+    while (scan && !dead) {
+      const v = $('video'); if (v?.videoWidth) {
+        const b = boxOf(v, $('.guide')); c.width = Math.min(1000, Math.round(b.w)); c.height = Math.round(c.width * b.h / b.w); c.getContext('2d', { willReadFrequently: true }).drawImage(v, b.x, b.y, b.w, b.h, 0, 0, c.width, c.height);
+        const code = await read(c); if (code && scan && !dead) { scan = false; navigator.vibrate?.(60); startNewIfNone(); D.rec.barcode = code; findQ = code; await keep('/add/find'); return go('/add/find'); }
+      }
+      await new Promise(r => setTimeout(r, 180));
+    }
+  };
+  return {
+    html, leave: () => { stop(); if (here() !== '/add/crop') pending = null; }, back: () => { const e = pending?.edit; pending = null; back(e ? '/edit/' + e : '/'); },
+    after: async el => {
+      const pickFile = async i => { const f = i.files[0]; i.value = ''; if (!f) return; try { pending = { ...pending, img: await loadImage(f) }; go('/add/crop'); } catch (e) { fail(e); } };
+      $('#file', el).onchange = e => pickFile(e.target); $('#cap', el).onchange = e => pickFile(e.target);
+      const v = $('video', el);
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error('none');
+        stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } } });
+        if (dead) return stop(); v.srcObject = stream; await v.play().catch(() => { }); $('.shut', el).disabled = false;
+        if (stream.getVideoTracks()[0].getCapabilities?.().torch) $('#fl', el).hidden = false;
+      } catch (e) {
+        if (dead) return; const n = $('#no', el); n.hidden = false; $('#tip', el).textContent = ''; $('.shut', el).disabled = true;
+        n.innerHTML = `<h2>${e.name === 'NotAllowedError' ? 'Crate cannot use the camera' : 'No camera here'}</h2><p class="mut">${e.name === 'NotAllowedError' ? 'Allow the camera for Crate in your phone settings, or use one of these.' : 'You can still add a picture you already have.'}</p><div class="col" style="gap:10px;width:260px">${btn('Open the camera app', 'cap', 's')}${btn('Choose from photos', 'pick', 'ghost s')}</div>`;
+      }
+    },
+    acts: {
+      pick: () => $('#file').click(), cap: () => $('#cap').click(),
+      shoot: async b => { const v = $('video'); if (!v.videoWidth) return; b.disabled = true; try { const x = boxOf(v, $('.guide')); scan = false; await got(v, { x: x.x, y: x.y + (x.h - x.w) / 2, s: x.w }); } finally { b.disabled = false; } },
+      flash: async () => { lit = !lit; await stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: lit }] }); },
+      scan: b => { scan = !scan; b.style.cssText = scan ? 'background:var(--o);color:var(--k)' : ''; b.setAttribute('aria-pressed', scan); $('.guide').classList.toggle('code', scan); $('#tip').textContent = scan ? 'Point at the barcode on the back' : 'Line up the sleeve inside the corners'; if (scan) loop(); },
+      find: () => { startNewIfNone(); findQ = ''; go('/add/find'); }, type: () => { startNewIfNone(); go('/add/details'); }
+    }
+  };
+}
+const startNewIfNone = () => { if (!N) startNew(); use(N); };
+async function took(pic) {
+  const e = pending?.edit, home = pending?.d; pending = null;
+  if (e) { if (E?.rec.id !== e) return go('/'); use(E); D.pic = pic; setPic(pic.photo); return history.go(home - history.state.d); }
+  startNewIfNone(); const known = D.rec.title; D.pic = pic; setPic(pic.photo); findQ = ''; await keep(known ? '/add/details' : '/add/find'); go(known ? '/add/details' : '/add/find', true);
+}
+
+/* Drag and pinch a picked photo until the sleeve fills the square. */
+export function crop() {
+  const img = pending?.img; if (!img) return null; let x = 0, y = 0, k = 1, min = 1, W = 0; const pts = new Map(); let c;
+  const put = () => { k = Math.max(min, Math.min(min * 6, k)); x = Math.min(0, Math.max(W - img.naturalWidth * k, x)); y = Math.min(0, Math.max(W - img.naturalHeight * k, y)); c.style.transform = `translate(${x}px,${y}px) scale(${k * img.naturalWidth / c.width})`; };
+  const zoom = (f, cx, cy) => { const n = Math.max(min, Math.min(min * 6, k * f)); x = cx - (cx - x) * n / k; y = cy - (cy - y) * n / k; k = n; put(); };
+  return {
+    html: `<main class="page foot1">${head('Fit the sleeve', true)}<div class="crop" id="cr"><canvas></canvas></div><p class="mut center">Drag to move. Pinch or use the slider to zoom.</p><input type="range" id="z" aria-label="Zoom" min="0" max="100" value="0" style="accent-color:var(--o);height:32px"></main><div class="foot">${btn('Use this photo', 'use')}</div>`,
+    after: el => {
+      const b = $('#cr', el), z = $('#z', el); c = $('canvas', el); W = b.clientWidth; const m = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)); c.width = img.naturalWidth * m; c.height = img.naturalHeight * m; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      k = min = W / Math.min(img.naturalWidth, img.naturalHeight); x = (W - img.naturalWidth * k) / 2; y = (W - img.naturalHeight * k) / 2; put();
+      const sync = () => z.value = Math.log(k / min) / Math.log(6) * 100;
+      b.onpointerdown = e => { b.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); };
+      b.onpointermove = e => { if (!pts.has(e.pointerId)) return; const o = pts.get(e.pointerId), r = b.getBoundingClientRect(); if (pts.size === 1) { x += e.clientX - o[0]; y += e.clientY - o[1]; put(); } else { const p = [...pts].find(([i]) => i !== e.pointerId)[1], d0 = Math.hypot(o[0] - p[0], o[1] - p[1]), d1 = Math.hypot(e.clientX - p[0], e.clientY - p[1]); if (d0 > 5) zoom(d1 / d0, (e.clientX + p[0]) / 2 - r.left, (e.clientY + p[1]) / 2 - r.top); sync(); } pts.set(e.pointerId, [e.clientX, e.clientY]); };
+      b.onpointerup = b.onpointercancel = e => pts.delete(e.pointerId); b.onwheel = e => { e.preventDefault(); const r = b.getBoundingClientRect(); zoom(e.deltaY < 0 ? 1.08 : .92, e.clientX - r.left, e.clientY - r.top); sync(); };
+      z.oninput = () => zoom(min * 6 ** (z.value / 100) / k, W / 2, W / 2);
+    },
+    acts: { use: async b => { b.disabled = true; try { await took(await makePhoto(img, { x: -x / k, y: -y / k, s: W / k })); } finally { b.disabled = false; } } }
+  };
+}
+
+let findQ = '';
+export function find() {
+  if (!use(N)) return null; let hits = [], sel = -1, info = null, run = 0;
+  const cardHTML = () => { const h = hits[sel]; return `<div class="row" style="gap:16px;align-items:flex-start"><div style="width:112px">${D.pic ? myCover(112) : info?.image || h.thumb ? `<div class="cov"><img class="in-view" alt="" src="${esc(info?.image || h.thumb)}" referrerpolicy="no-referrer"></div>` : cover('')}</div><div class="col grow">${info ? `<span class="fam" style="font-size:21px">${esc(info.title)}</span><span style="font-size:16px" class="mut">${esc(info.artist)}</span><span class="mut sm" style="margin-top:6px">${esc([info.label, info.cat].filter(Boolean).join(', '))}</span><span class="mut sm">${esc([info.year, info.format, info.tracks.length + ' tracks'].filter(Boolean).join(', '))}</span>` : '<div class="spin" style="margin-top:36px"></div>'}</div></div>
+    ${info?.tracks.length ? `<div class="card" style="padding:4px 16px;gap:0">${info.tracks.map((t, i, a) => `<div class="track" style="min-height:46px${i === a.length - 1 ? ';border:0' : ''}"><span class="p">${esc(t.pos)}</span><span class="n">${esc(t.title)}</span></div>`).join('')}</div>` : ''}`; };
+  const others = () => hits.length > 1 ? `<div class="lab">Other matches</div><div role="radiogroup">${hits.map((h, i) => i === sel ? '' : `<button type="button" class="li" role="radio" aria-checked="false" data-a="sel" data-v="${i}" style="min-height:58px"><span class="col grow"><span class="b cut">${esc(h.name)}</span><span class="mut sm">${esc([h.sub, h.cat].filter(Boolean).join(' · '))}</span></span><span style="width:26px;height:26px;border-radius:50%;border:2px solid var(--mut)"></span></button>`).join('')}</div>` : '';
+  const show = (h, foot = '') => { const r = $('#res'); if (!r) return; r.innerHTML = h; $('#ft').innerHTML = (foot || '') + btn(hits.length ? 'None of these, type it' : 'Type it myself', 'type', 'ghost'); };
+  const pick = async i => { sel = i; info = null; const my = ++run, h = hits[i]; draw(); try { const d = await getDetails(h); if (my !== run) return; info = d; draw(); } catch (e) { if (my === run) show(`<p class="mut lg">${esc(e.message)}</p>${others()}`); } };
+  const draw = () => { $('h1').textContent = 'Is this the one?'; show(`${cardHTML()}${others()}<p class="mut xs">Release data from ${info?.url ? `<a href="${esc(info.url)}" target="_blank" rel="noopener" style="color:inherit">${hits[sel].src === 'discogs' ? 'Discogs' : 'MusicBrainz'}</a>` : source()}</p>`, info ? btn('Yes, fill it in', 'yes') : ''); };
+  const goFind = async () => {
+    const t = $('#q').value.trim(); if (!t) return; findQ = t; const my = ++run; hits = []; sel = -1; show('<div class="spin" style="margin-top:30px"></div>'); $('#q').blur();
+    try { const r = await lookup(t); if (my !== run) return; hits = r; if (r.length) return pick(0); show(`<div class="empty" style="padding:24px 0"><h2>No match found</h2><p class="mut">${S.set.discogs ? 'Try the catalogue number printed on the spine or label, or the artist and title.' : 'Try the artist and title. Discogs knows far more vinyl: add a free token in More, Autofill.'}</p></div>`); }
+    catch (e) { if (my === run) show(`<div class="empty" style="padding:24px 0"><p class="mut lg">${esc(e.message)}</p>${btn('Try again', 'go', 'ghost s', '', 'style="width:auto"')}</div>`); }
+  };
+  return {
+    html: `<main class="page foot2">${head(findQ ? 'Is this the one?' : 'Fill it in for me', true, ib('bar', 'Scan barcode', 'data-a="scan"'))}
+    <form class="row" style="gap:10px"><input class="in grow" id="q" style="height:50px" aria-label="Barcode, catalogue number or title" placeholder="Catalogue no., barcode or title" value="${esc(findQ)}" autocomplete="off" autocapitalize="off" enterkeyhint="search"><button class="btn" style="width:auto;min-height:50px;border-radius:12px">Find</button></form>
+    <div id="res" class="col" style="gap:16px"><div class="row" style="gap:16px;align-items:flex-start">${D.pic ? myCover(112) : ''}<p class="mut grow">The catalogue number is printed on the spine and the record's label, like <b>NV 007</b>. It gives the best match.</p></div></div></main><div class="foot" id="ft">${btn('Type it myself', 'type', 'ghost')}</div>`,
+    after: el => { $('form', el).onsubmit = e => { e.preventDefault(); goFind(); }; if (findQ) goFind(); }, leave: () => run++,
+    acts: {
+      go: goFind, sel: b => { scrollTo(0, 0); pick(+b.dataset.v); }, scan: () => go('/add'), type: () => go('/add/details'),
+      yes: async () => {
+        const r = D.rec, d = info; Object.assign(r, { title: d.title, artist: d.artist, label: d.label, cat: d.cat, year: d.year, genre: d.genre, format: d.format, videos: d.videos, ref: { src: d.src, id: String(d.id), url: d.url } });
+        if (d.tracks.length) r.tracks = d.tracks.map(t => ({ ...newTrack(t.pos), title: t.title })); await keep('/add/details'); go('/add/details');
+      }
+    }
+  };
+}
+
+const nextPos = (rec, side) => side + (Math.max(0, ...rec.tracks.filter(t => sideOf(t.pos) === side).map(t => parseInt(t.pos.slice(side.length), 10) || 1)) + 1);
+function detailsScreen(isNew) {
+  const r = D.rec, sideHTML = ([k, ts], i) => `<div class="row"><h2 class="grow">${k ? 'Side ' + esc(k) : 'Tracks'}</h2>${i === 0 ? '<span class="mut sm center" style="width:70px">BPM</span>' : ''}</div>${ts.map(t => `<div class="row" style="gap:8px" data-t="${esc(t.id)}"><input class="in" data-f="pos" aria-label="Position" value="${esc(t.pos)}" maxlength="6" style="width:50px;padding:0 4px;text-align:center;border-color:transparent;color:var(--mut)" autocapitalize="characters"><input class="in grow" data-f="title" aria-label="${esc(t.pos)} title" placeholder="Track name" value="${esc(t.title)}" autocomplete="off"><input class="in bpm num" data-f="bpm" aria-label="${esc(t.pos)} BPM" inputmode="decimal" placeholder="BPM" value="${t.bpm || ''}"></div>`).join('')}<button type="button" class="link sm" style="margin:-8px 0" data-a="track" data-v="${esc(k)}">${ic('plus', 18)}Add a track${k ? ' to side ' + esc(k) : ''}</button>`;
+  const more = r.label || r.cat || r.year || r.genre || r.barcode;
+  const read1 = el => { $$('[data-t]', el).forEach(x => { const t = r.tracks.find(y => y.id === x.dataset.t); if (!t) return; t.pos = $('[data-f=pos]', x).value.trim().toUpperCase(); t.title = $('[data-f=title]', x).value; t.bpm = cleanBpm($('[data-f=bpm]', x).value); }); for (const k of ['title', 'artist', 'label', 'cat', 'year', 'genre', 'barcode']) r[k] = $('#' + k, el).value.trim(); };
+  const app = () => $('#app'); let t;
+  const check = () => {
+    const bad = $$('.bpm', app()).find(i => i.value.trim() && !cleanBpm(i.value)); if (bad) { bad.focus(); toast('BPM should be a number from 40 to 300.'); return false; }
+    read1(app()); if (!r.title) { $('#title').focus(); toast('Give the record a title first.'); return false; } return true;
+  };
+  return {
+    html: `<main class="page foot1" style="gap:15px">${head(isNew ? 'Details' : 'Edit record', true)}<div class="row" style="gap:14px;align-items:flex-end"><div class="grow col" style="gap:12px">${field('Title', 'title', r.title)}${field('Artist', 'artist', r.artist)}</div><button type="button" class="col center" style="gap:6px;align-items:center" data-a="photo">${myCover(112)}<span class="sm" style="text-decoration:underline">${D.pic || r.photo ? 'Change photo' : 'Add a photo'}</span></button></div>
+    ${sides(r).map(sideHTML).join('')}<button type="button" class="link" data-a="side">${ic('plus', 20)}Add a side</button>
+    <details ${more ? 'open' : ''}><summary class="b" style="min-height:44px;display:list-item;padding:10px 0;cursor:pointer">Label, year and genre</summary><div class="col" style="gap:12px;padding-top:4px"><div class="row" style="gap:10px">${field('Label', 'label', r.label)}${field('Catalogue no.', 'cat', r.cat)}</div><div class="row" style="gap:10px">${field('Year', 'year', r.year, 'inputmode="numeric" maxlength="4"')}${field('Genre', 'genre', r.genre)}</div>${field('Barcode', 'barcode', r.barcode, 'inputmode="numeric"')}</div></details>
+    <p class="mut xs">Leave a track name empty and it is dropped when you save.</p>${isNew ? '' : btn('Delete this record', 'del', 'none', 'trash')}</main><div class="foot">${isNew ? btn('Next: stickers', 'next') : btn('Save changes', 'save')}</div>`,
+    after: el => { fill(el); el.oninput = () => { clearTimeout(t); t = setTimeout(() => { if (D && $('#title')) { read1(el); keep('/add/details'); } }, 400); }; }, leave: () => { clearTimeout(t); app().oninput = null; if (D && $('#title')) { read1(app()); if (isNew) keep('/add/details'); } },
+    acts: {
+      photo: () => { pending = isNew ? null : { edit: r.id, d: history.state.d }; read1(app()); go('/add'); },
+      track: b => { read1(app()); const s = b.dataset.v, x = newTrack(s ? nextPos(r, s) : String(r.tracks.length + 1)), at = r.tracks.findLastIndex(y => sideOf(y.pos) === s); r.tracks.splice(at + 1, 0, x); render().then(() => $(`[data-t="${x.id}"] [data-f=title]`)?.focus()); },
+      side: () => { read1(app()); const used = sides(r).map(s => s[0]), k = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].find(c => !used.includes(c)) || 'Z'; const x = newTrack(k + '1'); r.tracks.push(x); render().then(() => $(`[data-t="${x.id}"] [data-f=title]`)?.focus()); },
+      next: async () => { if (!check()) return; const same = list('records').find(x => x.id !== r.id && ((r.barcode && x.barcode === r.barcode) || (norm(x.title) === norm(r.title) && norm(x.artist) === norm(r.artist)))); await keep('/add/stickers'); await go('/add/stickers'); if (same) toast('You already have this one on your shelf.'); },
+      save: async () => { if (!check()) return; const id = r.id; await saveRecord(r, D.pic); await drop(); toast('Saved'); back('/record/' + id); },
+      del: async () => { if (!await ask('Delete this record?', `${esc(r.title)} will also leave any crate it is in. A backup you made earlier still has it.`, 'Delete it', true)) return; const { deleteRecord } = await import('../store.js'); await deleteRecord(r.id); await drop(); await go('/', true); toast('Deleted'); }
+    },
+    back: isNew ? undefined : async () => { read1(app()); const o = S.records.get(r.id); const j = x => JSON.stringify([x.title, x.artist, x.label, x.cat, x.year, x.genre, x.barcode, x.tracks.map(t => [t.pos, t.title, t.bpm])]); if ((D.pic || j(o) !== j(r)) && !await ask('Leave without saving?', 'Your changes to this record would be lost.', 'Leave', true)) return; await drop(); back('/record/' + r.id); }
+  };
+}
+export function details() { return use(N) ? detailsScreen(true) : null; }
+export function edit({ id }) { const r = S.records.get(id); if (!r) return null; if (E?.kind !== 'edit' || E.rec.id !== id) E = { rec: structuredClone(r), pic: null, kind: 'edit' }; use(E); return detailsScreen(false); }
+
+let tid = null;
+function stickerScreen(isNew) {
+  const r = D.rec; if (tid && !r.tracks.some(t => t.id === tid)) tid = null;
+  const named = r.tracks.filter(t => t.title.trim()), tr = r.tracks.find(t => t.id === tid), on = (tr || r).moods;
+  const save = async () => { const x = await saveRecord(r, D.pic); await drop(); tid = null; return x; };
+  return {
+    html: `<main class="page ${isNew ? 'foot2' : 'foot1'}" style="gap:18px">${head('Stickers', true)}<div style="display:flex;justify-content:center">${myCover(tr ? 130 : 200, tr ? 24 : 38)}</div>
+    ${named.length ? seg([['rec', 'Whole record'], ['track', 'One track']], tr ? 'track' : 'rec', 'mode') : ''}
+    ${tr ? `<div class="chips">${named.map(t => `<button type="button" class="chip ${t.id === tid ? 'on' : ''}" data-a="tr" data-v="${esc(t.id)}" aria-pressed="${t.id === tid}"><b>${esc(t.pos)}</b><span style="max-width:170px">${esc(t.title)}</span>${M(t.moods).map(m => dot(m, 14)).join('')}</button>`).join('')}</div>` : ''}
+    <div class="row"><h2 class="grow">Your moods</h2><button type="button" class="link" data-a="new">New mood</button></div>
+    <div class="mg">${moods().map(m => `<button type="button" class="${on.includes(m.id) ? 'on' : ''}" aria-pressed="${on.includes(m.id)}" data-a="m" data-v="${esc(m.id)}">${dot(m, 44)}<span>${esc(m.name)}</span></button>`).join('')}</div></main>
+    <div class="foot">${isNew ? btn('Save to shelf', 'save') + btn('Save and add another', 'again', 'ghost') : btn('Save', 'save')}</div>`,
+    after: el => { fill(el); $('.chip.on', el)?.scrollIntoView({ block: 'nearest', inline: 'center' }); },
+    acts: {
+      m: async b => { const o = tr || r, v = b.dataset.v; o.moods = o.moods.includes(v) ? o.moods.filter(x => x !== v) : [...o.moods, v]; const y = scrollY; await render(); scrollTo(0, y); $(`.mg [data-v="${CSS.escape(v)}"]`)?.focus({ preventScroll: true }); keep('/add/stickers'); },
+      mode: b => { tid = b.dataset.v === 'track' ? named[0].id : null; render(); }, tr: b => { tid = b.dataset.v; render(); }, new: () => { keep('/add/stickers'); go('/mood/new'); },
+      save: async b => { b.disabled = true; try { await save(); if (isNew) { await go('/', true); scrollTo(0, 0); toast('On your shelf'); } else back('/'); } finally { b.disabled = false; } },
+      again: async b => { b.disabled = true; try { await save(); await go('/add', true); toast('On your shelf. Next one.'); } finally { b.disabled = false; } }
+    }
+  };
+}
+export function stickers() { return use(N)?.rec.title ? stickerScreen(true) : null; }
+export function recordStickers({ id, tid: t }) { const r = S.records.get(id); if (!r) return null; if (E?.kind !== 'stick' || E.rec.id !== id) { E = { rec: structuredClone(r), pic: null, kind: 'stick' }; tid = t || null; } use(E); const s = stickerScreen(false); s.leave = () => { if (!/^\/(stickers|mood)\//.test(here())) E = null; }; return s; }

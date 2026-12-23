@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "Crate",
+  "short_name": "Crate",
+  "description": "Your vinyl collection, sorted by mood and packed for the gig.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1f1e21",
+  "theme_color": "#1f1e21",
+  "icons": [
+    {"src": "icons/crate-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icons/crate-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icons/crate-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

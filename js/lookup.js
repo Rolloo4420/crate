@@ -1,0 +1,91 @@
+/* Finds a release by barcode, catalogue number or title. Discogs when a token is set, MusicBrainz otherwise. */
+import { S, norm } from './store.js';
+import { PREVIEW } from './config.js';
+
+const DG = 'https://api.discogs.com', MB = 'https://musicbrainz.org/ws/2';
+export class LookupError extends Error { constructor(m, code) { super(m); this.code = code; } }
+async function json(url, who, again = true) {
+  let r; if (PREVIEW) throw new LookupError('This look-around copy cannot search online. The real app can. Type the details for now.', 'net');
+  try { r = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(15000) }); }
+  catch { throw new LookupError(navigator.onLine === false ? 'You are offline. Type the details, or try again later.' : who === 'Discogs' ? 'Discogs did not answer. Check your token in More, Autofill.' : `${who} did not answer. Try again, or type the details.`, 'net'); }
+  if (r.status === 503 && again) { await new Promise(f => setTimeout(f, 1600)); return json(url, who, false); }
+  if (r.status === 401 || r.status === 403) throw new LookupError('Discogs did not accept your token. Check it in More, Autofill.', 'token');
+  if (r.status === 429 || r.status === 503) throw new LookupError(`${who} is busy. Wait a minute and try again.`, 'busy');
+  if (!r.ok) throw new LookupError(`${who} could not answer that search.`, 'http');
+  return r.json();
+}
+const qs = o => new URLSearchParams(o).toString();
+export const source = () => S.set.discogs ? 'Discogs' : 'MusicBrainz';
+const digits = s => s.replace(/[\s-]/g, '');
+const isCode = s => /^\d{8,14}$/.test(digits(s));
+const looksCat = s => /\d/.test(s) && s.trim().split(/\s+/).length <= 3;
+const cleanName = s => String(s || '').replace(/\s\(\d+\)$/, '').trim();
+
+/* Discogs hides why it refused a request, so any failure there falls back to MusicBrainz. */
+export async function find(q) {
+  if (!S.set.discogs) return findMB(q);
+  let r; try { r = await findDiscogs(q); } catch (e) { const m = await findMB(q).catch(() => []); if (m.length) return m; throw e; }
+  return r.length ? r : findMB(q).catch(() => []);
+}
+/* Tries a token on a real search before it is saved. */
+export const checkToken = token => json(`${DG}/database/search?${qs({ q: 'vinyl', per_page: 1, token })}`, 'Discogs');
+export const details = hit => hit.src === 'discogs' ? discogsDetails(hit.id) : mbDetails(hit.id);
+
+async function findDiscogs(q) {
+  const base = { type: 'release', per_page: 15, token: S.set.discogs };
+  const go = async o => (await json(`${DG}/database/search?${qs({ ...base, ...o })}`, 'Discogs')).results || [];
+  const tries = isCode(q) ? [{ barcode: digits(q) }] : looksCat(q) ? [{ catno: q, format: 'Vinyl' }, { q, format: 'Vinyl' }] : [{ q, format: 'Vinyl' }, { q }];
+  for (const t of tries) {
+    const r = await go(t);
+    if (r.length) return r.map(x => ({ src: 'discogs', id: x.id, name: x.title, sub: [x.year, x.country, (x.format || []).slice(0, 3).join(', ')].filter(Boolean).join(', '), cat: x.catno || '', thumb: x.thumb || '' }));
+  }
+  return [];
+}
+async function discogsDetails(id) {
+  const d = await json(`${DG}/releases/${encodeURIComponent(id)}?${qs({ token: S.set.discogs })}`, 'Discogs');
+  const names = a => (a || []).map((x, i, l) => cleanName(x.anv || x.name) + (i < l.length - 1 ? (x.join && x.join !== ',' ? ` ${x.join} ` : ', ') : '')).join('');
+  const artist = names(d.artists), tracks = [];
+  const add = t => { if (t.type_ === 'heading') return; if (t.sub_tracks?.length && !t.position) return t.sub_tracks.forEach(add); const by = names(t.artists); tracks.push({ pos: t.position || '', title: (by && by !== artist ? by + ' - ' : '') + (t.title || '') }); };
+  (d.tracklist || []).forEach(add);
+  const f = d.formats?.[0];
+  return {
+    src: 'discogs', id, url: d.uri || `https://www.discogs.com/release/${id}`, title: d.title || '', artist, label: cleanName(d.labels?.[0]?.name), cat: d.labels?.[0]?.catno || '', year: d.year ? String(d.year) : '',
+    genre: d.styles?.[0] || d.genres?.[0] || '', format: f ? [f.name, ...(f.descriptions || []).slice(0, 2)].join(', ') : '', tracks,
+    videos: (d.videos || []).map(v => ({ uri: v.uri, title: v.title || '', dur: v.duration || 0 })), image: d.images?.[0]?.uri150 || d.thumb || ''
+  };
+}
+
+const words = s => s.split(/\s+/).map(lucene).filter(Boolean).map(w => `(release:${w} OR artist:${w})`).join(' AND ');
+const lucene = s => s.replace(/([+\-!(){}[\]^"~*?:\\/&|])/g, '\\$1');
+async function findMB(q) {
+  const go = async query => (await json(`${MB}/release/?${qs({ query, fmt: 'json', limit: 15 })}`, 'MusicBrainz')).releases || [];
+  const tries = isCode(q) ? [`barcode:${digits(q)}`] : looksCat(q) ? [`catno:"${lucene(q)}"`, words(q)] : [`${words(q)} AND format:*Vinyl*`, words(q)];
+  for (const [i, t] of tries.entries()) {
+    if (i) await new Promise(r => setTimeout(r, 1100)); // MusicBrainz allows one request a second
+    const r = await go(t); if (!r.length) continue;
+    const vinyl = x => /vinyl/i.test((x.media || []).map(m => m.format).join());
+    return r.sort((a, b) => vinyl(b) - vinyl(a)).map(x => ({
+      src: 'mb', id: x.id, name: `${credit(x['artist-credit'])} - ${x.title}`, cat: x['label-info']?.[0]?.['catalog-number'] || '', thumb: '',
+      sub: [x.date?.slice(0, 4), x.country, x.media?.[0]?.format].filter(Boolean).join(', ')
+    }));
+  }
+  return [];
+}
+const credit = a => (a || []).map(x => (x.name || x.artist?.name || '') + (x.joinphrase || '')).join('');
+async function mbDetails(id) {
+  const d = await json(`${MB}/release/${encodeURIComponent(id)}?inc=recordings+artist-credits+labels+release-groups+genres&fmt=json`, 'MusicBrainz');
+  const artist = credit(d['artist-credit']), g = [...(d.genres || []), ...(d['release-group']?.genres || [])].sort((a, b) => b.count - a.count)[0];
+  const multi = (d.media || []).length > 1;
+  return {
+    src: 'mb', id, url: `https://musicbrainz.org/release/${id}`, title: d.title || '', artist, label: d['label-info']?.[0]?.label?.name || '', cat: d['label-info']?.[0]?.['catalog-number'] || '', year: (d.date || '').slice(0, 4),
+    genre: g ? g.name[0].toUpperCase() + g.name.slice(1) : '', format: d.media?.[0]?.format || '', videos: [], image: '',
+    tracks: (d.media || []).flatMap((m, i) => (m.tracks || []).map(t => { const by = credit(t['artist-credit']); return { pos: multi && /^\d+$/.test(t.number) ? `${i + 1}-${t.number}` : t.number || '', title: (by && by !== artist ? by + ' - ' : '') + t.title }; }))
+  };
+}
+
+/* How well a video title fits a track, 0 to 1. */
+export function fit(track, video, artist = '') {
+  const w = norm(track).split(/[^a-z0-9]+/).filter(x => x.length > 1), v = norm(video); if (!w.length) return 0;
+  const hit = w.filter(x => v.includes(x)).length / w.length, a = norm(artist).split(/[^a-z0-9]+/).filter(x => x.length > 2);
+  return hit * .85 + (a.length ? a.filter(x => v.includes(x)).length / a.length * .15 : 0);
+}

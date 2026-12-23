@@ -1,0 +1,34 @@
+/* Covers, stickers on covers, and the shelf grid that only draws what is on screen. */
+import { esc, ic, dot, $ } from './ui.js';
+import { M, thumbURL, bpmOf } from './store.js';
+
+export const cover = (id, style = '', cls = '') => `<div class="cov ${cls}" style="${style}"><span class="ph">${ic('disc', 26)}</span>${id ? `<img alt="" data-t="${esc(id)}">` : ''}</div>`;
+export const small = (r, s = 52) => cover(r?.photo ? r.id : '', `width:${s}px;border-radius:5px`);
+export const stickers = (ids, s = 20, max = 4) => { const m = M(ids); return m.length ? `<div class="stk">${m.slice(0, max).map(x => dot(x, s)).join('')}</div>` : ''; };
+export const dots = (ids, s = 14, max = 4) => { const m = M(ids); return m.length ? `<span class="dots">${m.slice(0, max).map(x => dot(x, s)).join('')}</span>` : ''; };
+export function fill(el) {
+  for (const i of el.querySelectorAll('img[data-t]:not([src])')) thumbURL(i.dataset.t).then(u => { if (u && i.isConnected) { i.onload = () => i.classList.add('in-view'); i.src = u; } });
+}
+
+export function grid(box, recs, { tap, picked } = {}) {
+  const gap = 8, cols = box.clientWidth >= 700 ? 6 : 4, w = Math.floor((box.clientWidth - gap * (cols - 1)) / cols), rh = w + 5 + 16 + 14 + 13, live = new Map();
+  box.style.height = Math.ceil(recs.length / cols) * rh + 'px';
+  const cell = (r, i) => {
+    const b = document.createElement('button'), bpm = bpmOf(r), on = picked?.(r.id); b.type = 'button'; b.className = 'cell'; b.dataset.r = r.id;
+    b.style.cssText = `width:${w}px;transform:translate(${(i % cols) * (w + gap)}px,${Math.floor(i / cols) * rh}px)`;
+    if (picked) b.setAttribute('aria-pressed', !!on);
+    b.innerHTML = `<div class="cw">${cover(r.photo ? r.id : '')}${stickers(r.moods, Math.round(w * .24), 3)}${bpm ? `<span class="tag num">${Math.round(bpm)}</span>` : ''}${on ? `<span class="tick">${ic('check', 18)}</span>` : ''}</div><div class="t cut">${esc(r.title || 'Untitled')}</div><div class="a cut">${esc(r.artist) || '&nbsp;'}</div>`;
+    return b;
+  };
+  const paint = () => {
+    const top = scrollY - (box.getBoundingClientRect().top + scrollY), a = Math.max(0, Math.floor(top / rh) - 3) * cols, z = Math.min(recs.length, (Math.ceil((top + innerHeight) / rh) + 3) * cols);
+    for (const [i, el] of live) if (i < a || i >= z) { el.remove(); live.delete(i); }
+    const f = document.createDocumentFragment(); let n = 0;
+    for (let i = a; i < z; i++) if (!live.has(i)) { const c = cell(recs[i], i); live.set(i, c); f.append(c); n++; }
+    if (n) { box.append(f); fill(box); }
+  };
+  let raf = 0; const on = () => raf ||= requestAnimationFrame(() => { raf = 0; paint(); });
+  box.onclick = e => { const b = e.target.closest('.cell'); if (b) tap(b.dataset.r, id => { const i = recs.findIndex(r => r.id === id); if (live.has(i)) { live.get(i).remove(); live.delete(i); paint(); } }); };
+  addEventListener('scroll', on, { passive: true }); paint();
+  return () => { removeEventListener('scroll', on); cancelAnimationFrame(raf); };
+}

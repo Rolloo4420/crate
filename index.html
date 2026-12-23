@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.youtube.com https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' blob: data: https:; media-src 'self' blob:; connect-src 'self' blob: https://api.discogs.com https://musicbrainz.org https://soundcloud.com https://www.googleapis.com https://accounts.google.com; frame-src https://www.youtube.com https://w.soundcloud.com https://accounts.google.com; object-src 'none'; base-uri 'none'">
+<title>Crate</title>
+<meta name="description" content="Your vinyl collection, sorted by mood and packed for the gig.">
+<meta name="theme-color" content="#1f1e21">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Crate">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/crate-logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/crate-icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app"><div class="splash"><img src="icons/crate-logo.svg" width="132" height="132" alt=""><p>Crate</p></div></div>
+<div id="layer"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<noscript>Crate needs JavaScript to run.</noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

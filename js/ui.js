@@ -1,0 +1,82 @@
+import P from './icons.js';
+import { PREVIEW } from './config.js';
+
+/* where we are: kept in the history entry, and in the address when there is one of our own */
+export const here = () => history.state?.p || decodeURI(location.hash.slice(1)) || '/';
+export const urlOf = p => PREVIEW ? undefined : '#' + encodeURI(p);
+
+export const $ = (s, el = document) => el.querySelector(s);
+export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => MAP[c]);
+export const fmt = n => Number(n || 0).toLocaleString('en-US');
+export const plural = (n, one, many = one + 's') => `${fmt(n)} ${n === 1 ? one : many}`;
+export const bytes = n => n >= 1e9 ? (n / 1e9).toFixed(n < 1e10 ? 1 : 0) + ' GB' : n >= 1e6 ? Math.round(n / 1e6) + ' MB' : n > 0 ? Math.max(1, Math.round(n / 1e3)) + ' KB' : '0 MB';
+export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+export const dayName = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }); };
+export function ago(ts) {
+  if (!ts) return 'Never';
+  const d = new Date(ts), a = new Date(); const t = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const days = Math.round((new Date(a.getFullYear(), a.getMonth(), a.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
+  return days === 0 ? 'Today ' + t : days === 1 ? 'Yesterday' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: d.getFullYear() === a.getFullYear() ? undefined : 'numeric' });
+}
+
+export const ic = (n, s = 22) => `<svg aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[n] || ''}</svg>`;
+
+let n = 0;
+/* One worn paper sticker. */
+export function dot(m, s = 16) {
+  if (!m) return '';
+  const u = 'k' + n++, k = [...m.id].reduce((a, c) => a + c.charCodeAt(0), 0) % 5;
+  return `<svg role="img" aria-label="${esc(m.name)}" width="${s}" height="${s}" viewBox="0 0 100 100" style="overflow:visible;transform:rotate(${[-14, 9, -4, 16, 3][k]}deg)"><defs><clipPath id="${u}"><circle cx="50" cy="50" r="47"/></clipPath></defs><circle cx="51" cy="54" r="47" fill="#000" opacity=".4"/><g clip-path="url(#${u})"><path fill="#eee4d2" d="M0 0h100v100H0z"/><circle cx="${49 + k % 3}" cy="${49 + k % 2 * 2}" r="43.500" fill="${esc(m.color)}"/><path d="M8 62q18 26 46 30-30 10-50-18z" fill="#eee4d2" opacity=".55"/></g><path d="M63 9.500A47 47 0 0192 41Q71 36 63 9.500z" fill="#000" opacity=".28"/><path d="M66 5.500A47 47 0 0195 37Q74 32 66 5.500z" fill="#f6eedf"/></svg>`;
+}
+export const vinyl = `<svg class="vinyl" aria-hidden="true" viewBox="0 0 210 210"><circle cx="105" cy="105" r="104" fill="#0a090a"/><g fill="none" stroke="#2f2a2d" stroke-width="1.500"><circle cx="105" cy="105" r="90"/><circle cx="105" cy="105" r="76"/><circle cx="105" cy="105" r="62"/></g><circle cx="105" cy="105" r="34" fill="#f3d9a4"/><circle cx="105" cy="105" r="4" fill="#0a090a"/></svg>`;
+export const logo = (s, r) => `<img src="icons/crate-logo.svg" width="${s}" height="${s}" alt="" style="border-radius:${r}px">`;
+
+export const btn = (label, a, cls = '', icon = '', attrs = '') => `<button type="button" class="btn ${cls}" data-a="${a}" ${attrs}>${icon ? ic(icon, 20) : ''}<span>${label}</span></button>`;
+export const goBtn = (label, to, cls = '', icon = '') => `<button type="button" class="btn ${cls}" data-go="${to}">${icon ? ic(icon, 20) : ''}<span>${label}</span></button>`;
+export const ib = (icon, label, attrs, cls = '') => `<button type="button" class="ib ${cls}" aria-label="${esc(label)}" ${attrs}>${ic(icon)}</button>`;
+export const head = (title, back, right = '') => `<div class="head ${back ? 'back' : ''}">${back ? ib('back', 'Back', 'data-back') : ''}<h1>${title}</h1>${right}</div>`;
+export const field = (label, id, value, attrs = '') => `<div class="field grow"><label for="${id}">${label}</label><input class="in" id="${id}" value="${esc(value)}" autocomplete="off" ${attrs}></div>`;
+export const seg = (xs, on, a) => `<div class="seg" role="group">${xs.map(([v, l]) => `<button type="button" data-a="${a}" data-v="${v}" class="${v === on ? 'on' : ''}" aria-pressed="${v === on}">${l}</button>`).join('')}</div>`;
+export const bar = (pct, color) => `<div class="bar"><i style="width:${Math.max(0, Math.min(100, pct))}%${color ? ';background:' + esc(color) : ''}"></i></div>`;
+export const li = (icon, title, sub, attrs, right) => `<button type="button" class="li" ${attrs}>${ic(icon, 24)}<span class="col grow"><span class="b" style="font-size:16px">${title}</span>${sub ? `<span class="mut sm">${sub}</span>` : ''}</span>${right ?? `<span class="mut">${ic('next', 18)}</span>`}</button>`;
+export const tabs = on => `<nav class="tabs" aria-label="Main">${[['Shelf', 'shelf', '/'], ['Crates', 'crate', '/crates'], ['Add', 'plus', '/add'], ['Moods', 'mood', '/moods'], ['More', 'more', '/more']].map(([l, i, to]) => `<button type="button" data-go="${to}" class="${on === l ? 'on' : ''}" ${on === l ? 'aria-current="page"' : ''}>${l === 'Add' ? `<span class="add">${ic(i, 20)}</span>` : ic(i, 24)}<span>${l}</span></button>`).join('')}</nav>`;
+
+/* toast */
+let tt;
+export function toast(msg, action, fn) {
+  const el = $('#toast'); el.innerHTML = `<span>${esc(msg)}</span>${action ? `<button type="button">${esc(action)}</button>` : ''}`;
+  if (action) $('button', el).onclick = () => { el.classList.remove('on'); fn(); };
+  el.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('on'), action ? 7000 : 3200);
+}
+
+/* bottom sheet, tied to the phone's back button */
+export const sheetState = { acts: null, popping: null, from: null, onClose: null };
+export function openSheet(html, acts = {}, after, onClose) {
+  const l = $('#layer'), fresh = !sheetState.acts;
+  l.innerHTML = `<div class="veil" data-veil><div class="sheet" role="dialog" aria-modal="true" tabindex="-1">${html}</div></div>`;
+  sheetState.acts = acts; sheetState.onClose = onClose || null;
+  if (fresh) { sheetState.from = document.activeElement; history.pushState({ ...history.state, sheet: 1 }, ''); document.body.style.overflow = 'hidden'; $('#app').inert = true; }
+  const s = $('.sheet', l); after?.(s); (s.querySelector('[autofocus]') || s).focus({ preventScroll: true });
+  return s;
+}
+export function dropSheet() {
+  $('#layer').innerHTML = ''; document.body.style.overflow = ''; $('#app').inert = false;
+  const c = sheetState.onClose; sheetState.acts = null; sheetState.onClose = null; c?.();
+  sheetState.from?.isConnected && sheetState.from.focus({ preventScroll: true });
+}
+export function closeSheet() {
+  if (!sheetState.acts) return Promise.resolve();
+  dropSheet();
+  return new Promise(r => { sheetState.popping = r; history.back(); });
+}
+export const sheetHead = t => `<div class="row"><h2 class="grow">${t}</h2>${ib('x', 'Close', 'data-close style="background:var(--sf2)"')}</div>`;
+export function ask(title, body, ok, danger) {
+  return new Promise(res => {
+    let v = false;
+    openSheet(`<h2>${title}</h2><p class="mut lg">${body}</p>${btn(ok, 'ok', danger ? 'danger' : '')}${btn('Cancel', 'no', 'ghost')}`,
+      { ok: async () => { v = true; await closeSheet(); res(true); }, no: () => closeSheet() }, null, () => { if (!v) setTimeout(() => res(false), 30); });
+  });
+}

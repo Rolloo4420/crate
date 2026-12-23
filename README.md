@@ -1,0 +1,18 @@
+# Crate
+
+A phone app for a DJ's vinyl collection. Plain HTML, CSS and JavaScript modules: no build step, no server.
+
+- Run locally: serve this folder over http (for example `npx http-server`), then open it. The camera and installing need https or localhost.
+- Publish: put these files on any free static host with https. On every release, change `VERSION` in `js/config.js` and `V` in `sw.js` together, or phones keep the old copy.
+- Google Drive backup is hidden until `GOOGLE_CLIENT_ID` in `js/config.js` is filled in (OAuth web client, scope `drive.file`, the site's address as an authorised JavaScript origin).
+- Discogs token: each user pastes their own in More, Autofill. Never put one in the code.
+
+| File | What it does |
+|---|---|
+| `js/store.js` | records, moods, crates, shelves, health |
+| `js/backup.js`, `js/zip.js`, `js/drive.js` | backup file, merging two copies, Google Drive |
+| `js/photo.js` | shrinks a photo to about 90 KB and a cover to about 12 KB |
+| `js/lookup.js`, `js/player.js`, `js/scan.js` | release lookup, YouTube and SoundCloud players, barcodes |
+| `js/screens/` | the screens |
+
+Stage 2 (Analyse BPM and key, mix suggestions) is not built yet.
