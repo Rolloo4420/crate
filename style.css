@@ -196,3 +196,13 @@ input[type=date].in{display:block;text-align:left;min-width:0}
 .wave{display:flex;align-items:center;gap:4px;height:120px;margin:24px 0 6px}
 .wave i{flex:1;height:100%;border-radius:3px;background:var(--ink);transform:scaleY(.05);transition:transform .08s linear}
 .here{align-self:flex-start;margin-top:6px;padding:6px 14px;border-radius:16px;background:var(--o);color:var(--k);font-size:14px;font-weight:650}
+.track.two{display:block;padding:6px 0 0}
+.track.two .n{min-height:40px}
+.do{display:flex;gap:22px;padding-left:40px;margin-top:-4px}
+.hear{display:inline-flex;align-items:center;gap:7px;min-height:44px;color:var(--o);font-weight:650;font-size:15px}
+.hear.out{color:var(--mut);font-weight:550;font-size:14px}
+.pin::before{content:"";position:absolute;left:0;right:0;top:0;height:calc(var(--top) + 60px);background:var(--bg);border-bottom:1px solid var(--line);opacity:0;transition:opacity .15s;pointer-events:none}
+.pin>*{position:relative}
+.pin .t{flex:1;min-width:0;height:44px;line-height:44px;margin:calc(var(--top) + 8px) 12px 0;font:700 19px/44px var(--fam);opacity:0;transition:opacity .15s;pointer-events:none}
+.pin.solid::before,.pin.solid .t{opacity:1}
+.pin.solid .ib{background:var(--sf)}

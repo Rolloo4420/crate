@@ -10,7 +10,20 @@ import { go, back, render } from '../app.js';
 import { crateSheet } from './crates.js';
 import { rescanSheet } from './add.js';
 
-const trackRow = (r, t, playing) => `<div class="track"><span class="p">${esc(t.pos)}</span><button type="button" class="n" data-go="/stickers/${esc(r.id)}/${esc(t.id)}" aria-label="${esc(t.title || 'Untitled')}, change stickers">${esc(t.title || 'Untitled')}</button>${dots(t.moods)}<span class="bpm num">${t.bpm || ''}${t.key ? `<span class="mut sm" style="display:block">${esc(t.key)}</span>` : ''}</span><button type="button" class="play" data-a="play" data-v="${esc(t.id)}" aria-label="${playing ? 'Playing' : t.link ? 'Play' : 'Find and play'} ${esc(t.title)}" ${t.link ? '' : 'style="color:var(--mut)"'}>${ic(playing ? 'pause' : 'play', 20)}</button></div>`;
+const trackRow = (r, t, playing) => `<div class="track two"><div class="row"><span class="p">${esc(t.pos)}</span><button type="button" class="n" data-go="/stickers/${esc(r.id)}/${esc(t.id)}" aria-label="${esc(t.title || 'Untitled')}, change stickers">${esc(t.title || 'Untitled')}</button>${dots(t.moods)}<span class="bpm num">${t.bpm || ''}${t.key ? `<span class="mut sm" style="display:block">${esc(t.key)}</span>` : ''}</span></div>
+  <div class="do"><button type="button" class="hear" data-a="play" data-v="${esc(t.id)}" aria-label="${playing ? 'Playing' : 'Listen to'} ${esc(t.title)}">${ic(playing ? 'pause' : 'play', 20)}<span>${playing ? 'Playing' : 'Listen'}</span></button><button type="button" class="hear out" data-a="out" data-v="${esc(t.id)}" aria-label="Open ${esc(t.title)} in ${outName(t)}">${ic('out', 18)}<span>Open in ${outName(t)}</span></button></div></div>`;
+const outName = t => t.link?.type === 'sc' ? 'SoundCloud' : 'YouTube';
+const iPhone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+/* Hands the track to the YouTube app, where YouTube Premium keeps it playing with the screen locked. An iPhone Home Screen app
+   would open a web address in a small browser of its own, so there it asks for the YouTube app by name. */
+const openOut = (r, t) => {
+  const l = t.link || sureVideo(r, t), url = l ? openURL(l) : `https://www.youtube.com/results?search_query=${encodeURIComponent([r.artist, t.title || r.title].filter(Boolean).join(' '))}`;
+  document.querySelector('#pl iframe')?.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'pauseVideo', args: [] }), '*');
+  const web = () => window.open(url, '_blank', 'noopener');
+  if (!iPhone || !url.startsWith('https://www.youtube.com/')) return web();
+  location.href = url.replace('https://', 'youtube://');
+  setTimeout(() => { if (!document.hidden) toast('YouTube app did not open?', 'Use the browser', web); }, 2500);
+};
 /* A video listed for this record under the track's own name is played straight away. */
 const sureVideo = (r, t) => { if (!t.title) return null; const v = (r.videos || []).map(v => ({ v, l: parseLink(v.uri), f: fit(t.title, v.title, '') })).filter(x => x.l && x.f >= .84); return v.length === 1 ? { ...v[0].l, title: v[0].v.title } : null; };
 const playTrack = async (id, tid, replace) => {
@@ -21,11 +34,11 @@ const playTrack = async (id, tid, replace) => {
 const playAct = r => b => playTrack(r.id, b.dataset.v);
 
 export function main({ id }) {
-  const r = S.records.get(id); if (!r) return null; let url, dead = false;
+  const r = S.records.get(id); if (!r) return null; let url, dead = false, unbar;
   const line = [r.label, r.year].filter(Boolean).join(', '), src = siteName(r.ref?.src) || 'this page';
   return {
     keep: true,
-    html: `<div class="pin">${ib('back', 'Back', 'data-back')}${ib('edit', 'Edit record', `data-go="/edit/${esc(id)}"`)}</div><div class="hero"><div class="sleeve">${vinyl}${cover(r.photo ? r.id : '')}${stickers(r.moods, 34, 5)}</div></div>
+    html: `<div class="pin">${ib('back', 'Back', 'data-back')}<span class="t cut" aria-hidden="true">${esc(r.title || 'Untitled')}</span>${ib('edit', 'Edit record', `data-go="/edit/${esc(id)}"`)}</div><div class="hero"><div class="sleeve">${vinyl}${cover(r.photo ? r.id : '')}${stickers(r.moods, 34, 5)}</div></div>
     <main class="page" style="padding-top:18px;gap:4px"><h1 style="font-size:28px;overflow-wrap:anywhere">${esc(r.title || 'Untitled')}</h1><p class="mut">${[esc(r.artist), esc(line)].filter(Boolean).join('. ')}</p>
     ${[r.genre, r.cat].some(Boolean) ? `<p class="mut sm">${esc([r.genre, r.cat].filter(Boolean).join(', '))}</p>` : ''}
     <div class="row" style="gap:10px;margin:12px 0 10px">${btn('Add to crate', 'crate', 's', 'crate')}${btn('Stickers', 'st', 'ghost s', 'mood')}</div>${btn('Rescan', 'scan', 'ghost s', 'search')}
@@ -33,12 +46,13 @@ export function main({ id }) {
     ${r.tracks.length ? sides(r).map(([k, ts], i) => `<h2 style="margin-top:${i ? 14 : 4}px">${k ? 'Side ' + esc(k) : 'Tracks'}</h2>${ts.map(t => trackRow(r, t)).join('')}`).join('') : `<p class="mut" style="margin:8px 0">No tracks yet.</p>${btn('Add the tracks', 'ed', 'ghost s')}`}
     ${r.ref ? `<p class="mut xs" style="margin-top:14px">Release data from <a href="${esc(r.ref.url)}" target="_blank" rel="noopener" style="color:inherit">${src}</a></p>` : ''}</main>${tabs('Shelf')}`,
     after: async el => {
-      fill(el); if (!r.photo) return; let b = r.loc === 'here' ? await photoBlob(id) : null;
+      fill(el); const pin = $('.pin', el), hero = $('.hero', el), bar = () => pin.classList.toggle('solid', el.scrollTop > hero.offsetHeight - 66 - parseFloat(getComputedStyle(pin.firstElementChild).marginTop)); el.addEventListener('scroll', bar, { passive: true }); unbar = () => el.removeEventListener('scroll', bar);
+      if (!r.photo) return; let b = r.loc === 'here' ? await photoBlob(id) : null;
       if (!b && r.loc !== 'here') { b = await drive.viewSharp(r); if (b && !dead && $('#aw')) $('#aw').textContent = 'Packed away. Sharp photo loaded from your backup.'; }
       const i = $('.sleeve img', el); if (b && !dead && i) { url = URL.createObjectURL(b); const f = new Image(); f.src = url; await f.decode().catch(() => { }); if (!dead) { i.onload = () => i.classList.add('in-view'); i.src = url; } }
     },
-    leave: () => { dead = true; if (url) setTimeout(() => URL.revokeObjectURL(url), 1000); },
-    acts: { play: playAct(r), st: () => go('/stickers/' + id), ed: () => go('/edit/' + id), scan: () => rescanSheet(id), crate: () => crateSheet(id) }
+    leave: () => { dead = true; unbar?.(); if (url) setTimeout(() => URL.revokeObjectURL(url), 1000); },
+    acts: { play: playAct(r), out: b => openOut(r, r.tracks.find(x => x.id === b.dataset.v)), st: () => go('/stickers/' + id), ed: () => go('/edit/' + id), scan: () => rescanSheet(id), crate: () => crateSheet(id) }
   };
 }
 
@@ -50,10 +64,10 @@ export function play({ id, tid }) {
     <div class="player" id="pl" ${t.link.type === 'sc' ? 'style="aspect-ratio:auto;height:300px"' : ''}></div><div class="page" style="padding-top:16px;gap:14px">
     <p id="er" class="card" hidden></p><p class="mut sm" style="margin:-4px 0">If it does not start by itself, tap the ${t.link.type === 'yt' ? 'video' : 'player'}.</p><div class="row" style="gap:14px">${dots(t.moods, 24)}<span class="grow">${esc(M(t.moods).map(m => m.name).join(', ')) || '<span class="mut">No stickers on this track</span>'}</span>${t.bpm ? `<span class="b lg num">${t.bpm} BPM${t.key ? ` &nbsp;${esc(t.key)}` : ''}</span>` : ''}</div>
     <div class="row" style="gap:10px">${btn('Stickers', 'st', 'ghost s', 'mood')}${btn('Change link', 'ln', 'ghost s', 'link')}</div>
-    <a class="link sm mut" href="${esc(openURL(t.link))}" target="_blank" rel="noopener">Open in ${t.link.type === 'yt' ? 'YouTube' : 'SoundCloud'}</a>
+    ${btn(`Open in ${outName(t)}`, 'out', 'ghost s', 'out', `data-v="${esc(tid)}"`)}${t.link.type === 'yt' ? '<p class="mut sm" style="margin-top:-6px">With YouTube Premium it keeps playing there when you lock the phone.</p>' : ''}
     <h2>On this record</h2><div style="margin-top:-10px">${r.tracks.map(x => trackRow(r, x, x.id === tid)).join('')}</div></div></main>`,
     after: el => { if (PREVIEW) { $('#pl', el).innerHTML = '<div class="empty"><h2>Music plays here in the real app</h2><p class="mut">This look-around copy is not allowed to open the YouTube or SoundCloud player.</p></div>'; return; } stop = embed($('#pl', el), t.link, m => { const e = $('#er'); if (e) { e.hidden = false; e.innerHTML = `<span>${esc(m)}</span><span class="mut sm">Choose another link, or open it in YouTube.</span>`; } }); }, leave: () => stop?.(),
-    acts: { st: () => go(`/stickers/${id}/${tid}`), ln: () => go(`/link/${id}/${tid}`), play: b => b.dataset.v === tid ? undefined : playTrack(id, b.dataset.v, true) }
+    acts: { st: () => go(`/stickers/${id}/${tid}`), ln: () => go(`/link/${id}/${tid}`), out: b => openOut(r, r.tracks.find(x => x.id === b.dataset.v)), play: b => b.dataset.v === tid ? undefined : playTrack(id, b.dataset.v, true) }
   };
 }
 
