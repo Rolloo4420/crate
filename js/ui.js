@@ -13,7 +13,10 @@ export const fmt = n => Number(n || 0).toLocaleString('en-US');
 export const plural = (n, one, many = one + 's') => `${fmt(n)} ${n === 1 ? one : many}`;
 export const bytes = n => n >= 1e9 ? (n / 1e9).toFixed(n < 1e10 ? 1 : 0) + ' GB' : n >= 1e6 ? Math.round(n / 1e6) + ' MB' : n > 0 ? Math.max(1, Math.round(n / 1e3)) + ' KB' : '0 MB';
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+export const today = (d = new Date()) => { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+/* A gig runs past midnight, so until nine in the morning the day before still counts as tonight. */
+export const gigDay = (now = new Date()) => today(new Date(now.getTime() - 9 * 3600e3));
+export const isTonight = c => !!c.date && c.date >= gigDay() && c.date <= today();
 export const dayName = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }); };
 export function ago(ts) {
   if (!ts) return 'Never';

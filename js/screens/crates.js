@@ -1,19 +1,19 @@
-import { $, $$, view, esc, ic, ib, btn, head, tabs, field, openSheet, closeSheet, sheetHead, today, dayName, plural, uid, ask, toast, li } from '../ui.js';
+import { $, $$, view, esc, ic, ib, btn, head, tabs, field, openSheet, closeSheet, sheetHead, today, gigDay, isTonight, dayName, plural, uid, ask, toast, li } from '../ui.js';
 import { S, list, crateRecords, marksIn, saveThing, deleteThing, filtered, M, moods, matches } from '../store.js';
 import { cover, small, dots, fill, grid } from '../covers.js';
 import { go, back, render } from '../app.js';
-import { fresh, moodChips, toggleMood, filterSheet, isOn } from './shelf.js';
+import { fresh, tidy, moodChips, toggleMood, filterSheet, isOn } from './shelf.js';
 
 const recsOf = c => crateRecords(c).map(x => x.r), when = c => c.date ? dayName(c.date) : 'No date yet';
 const fan = c => { const x = recsOf(c).slice(0, 3); return `<div class="fan">${(x.length ? x : [null]).map((r, k) => cover(r, `left:${k * 20}px;border-radius:5px`)).join('')}</div>`; };
 const counts = c => `${plural(recsOf(c).length, 'record')}${marksIn(c) ? `, ${plural(marksIn(c), 'track')} marked` : ''}`;
 
 export function main() {
-  const t = today(), all = list('crates'), next = all.filter(c => !c.date || c.date >= t).sort((a, b) => (a.date || '9') < (b.date || '9') ? -1 : 1), past = all.filter(c => c.date && c.date < t).sort((a, b) => a.date < b.date ? 1 : -1), hero = next[0];
+  const t = gigDay(), all = list('crates'), next = all.filter(c => !c.date || c.date >= t).sort((a, b) => (a.date || '9') < (b.date || '9') ? -1 : 1), past = all.filter(c => c.date && c.date < t).sort((a, b) => a.date < b.date ? 1 : -1), hero = next[0];
   const row = c => `<button type="button" class="row" style="width:100%;gap:16px" data-go="/crate/${esc(c.id)}">${fan(c)}<span class="col grow"><span class="b cut" style="font-size:16px">${esc(c.name)}</span><span class="mut sm">${when(c)}, ${plural(recsOf(c).length, 'record')}</span></span></button>`;
   return {
     keep: true,
-    html: `<main class="page">${head('Crates', false, ib('plus', 'New crate', 'data-a="new"'))}${hero ? `<button type="button" class="card l" style="border-radius:20px;gap:16px" data-go="/crate/${esc(hero.id)}"><span class="row"><span class="col grow"><span class="b">${hero.date === t ? 'Tonight' : hero.date ? 'Next, ' + when(hero) : 'Next'}</span><span class="fam" style="font-size:28px;overflow-wrap:anywhere">${esc(hero.name)}</span><span>${counts(hero)}</span></span>${ic('next')}</span>${recsOf(hero).length ? `<span class="four">${recsOf(hero).slice(0, 4).map(r => cover(r)).join('')}</span>` : ''}</button>` : `<div class="empty">${ic('crate', 56)}<h2 style="font-size:22px">Pack for a gig</h2><p class="mut lg">A crate holds the records you want to bring. Add as many as you like, then mark the tracks you plan to play.</p>${btn('New crate', 'new', '', 'plus', 'style="width:220px"')}</div>`}
+    html: `<main class="page">${head('Crates', false, ib('plus', 'New crate', 'data-a="new"'))}${hero ? `<button type="button" class="card l" style="border-radius:20px;gap:16px" data-go="/crate/${esc(hero.id)}"><span class="row"><span class="col grow"><span class="b">${isTonight(hero) ? 'Tonight' : hero.date ? 'Next, ' + when(hero) : 'Next'}</span><span class="fam" style="font-size:28px;overflow-wrap:anywhere">${esc(hero.name)}</span><span>${counts(hero)}</span></span>${ic('next')}</span>${recsOf(hero).length ? `<span class="four">${recsOf(hero).slice(0, 4).map(r => cover(r)).join('')}</span>` : ''}</button>` : `<div class="empty">${ic('crate', 56)}<h2 style="font-size:22px">Pack for a gig</h2><p class="mut lg">A crate holds the records you want to bring. Add as many as you like, then mark the tracks you plan to play.</p>${btn('New crate', 'new', '', 'plus', 'style="width:220px"')}</div>`}
     ${next.length > 1 ? `<h2 style="margin-top:6px">Coming up</h2>${next.slice(1).map(row).join('')}` : ''}${past.length ? `<h2 style="margin-top:6px">Past gigs</h2>${past.map(row).join('')}` : ''}</main>${tabs('Crates')}`,
     after: fill, acts: { new: () => editSheet(null, c => go(`/crate/${c.id}/fill`)) }
   };
@@ -25,7 +25,7 @@ function editSheet(c, done) {
   });
 }
 export function crateSheet(rid) {
-  const t = today(), cs = list('crates').filter(c => !c.date || c.date >= t).sort((a, b) => (a.date || '9') < (b.date || '9') ? -1 : 1);
+  const t = gigDay(), cs = list('crates').filter(c => !c.date || c.date >= t).sort((a, b) => (a.date || '9') < (b.date || '9') ? -1 : 1);
   const put = async c => { if (!c.items.some(i => i.rid === rid)) { c.items = [...c.items, { rid, marks: [] }]; await saveThing('crates', c); } };
   if (!cs.length) return editSheet(null, async c => { await put(c); toast(`Added to ${c.name}`); });
   openSheet(`${sheetHead('Add to crate')}<div>${cs.map(c => { const on = c.items.some(i => i.rid === rid); return li('crate', esc(c.name), `${when(c)}, ${plural(recsOf(c).length, 'record')}`, `data-a="c" data-v="${esc(c.id)}"`, on ? `<span class="warn">${ic('check')}</span>` : `<span class="mut">${ic('plus', 20)}</span>`); }).join('')}</div>${btn('New crate', 'n', 'ghost')}`, {
@@ -36,7 +36,7 @@ export function crateSheet(rid) {
 
 let CF = null;
 export function fill_({ id }) {
-  const c = S.crates.get(id); if (!c) return null; if (CF?.id !== id) CF = { ...fresh(), id }; const { id: _, ...f } = CF; const recs = filtered(f); let stop; const n = () => plural(recsOf(c).length, 'record') + ' in the crate', inside = r => c.items.some(i => i.rid === r), match = r => matches(r).some(m => inside(m.r.id)), hint = () => c.items.some(i => matches(i.rid).some(m => !inside(m.r.id)));
+  const c = S.crates.get(id); if (!c) return null; if (CF?.id !== id) CF = { ...fresh(), id }; tidy(CF); const { id: _, ...f } = CF; const recs = filtered(f); let stop; const n = () => plural(recsOf(c).length, 'record') + ' in the crate', inside = r => c.items.some(i => i.rid === r), match = r => matches(r).some(m => inside(m.r.id)), hint = () => c.items.some(i => matches(i.rid).some(m => !inside(m.r.id)));
   return {
     keep: true,
     html: `<main class="page foot1" style="gap:14px"><div class="stay">${head('Add to ' + esc(c.name), true, ib('filter', 'Filter', 'data-a="filter"', isOn(CF) ? 'on' : ''))}${moodChips(CF)}</div>${recs.length ? '<div class="grid"></div>' : `<div class="empty"><p class="mut lg">${S.records.size ? 'Nothing fits that filter.' : 'Your shelf is empty. Add some records first.'}</p></div>`}</main><div class="foot base"><div class="row"><span class="col grow"><span class="b" id="n" aria-live="polite">${n()}</span><span class="mut sm row" id="lg" style="gap:6px" ${hint() ? '' : 'hidden'}><span class="warn">${ic('pair', 16)}</span>mixes well with it</span></span>${btn('Done', 'done', '', '', 'style="width:130px"')}</div></div>`,
@@ -61,7 +61,7 @@ export function crate({ id }) {
   };
   return {
     keep: true, back: () => go('/crates', true),
-    html: `<main class="page ${xs.length ? 'foot1' : ''}" style="gap:12px">${head(esc(c.name), true, ib('more', 'Crate options', 'data-a="opt"') + ib('plus', 'Add records', `data-go="/crate/${esc(id)}/fill"`))}<div class="row" style="gap:18px;font-size:16px"><span><b>${recsOf(c).length}</b> records</span><span><b>${marksIn(c)}</b> marked tracks</span><span class="mut grow" style="text-align:right">${c.date === today() ? 'Tonight' : when(c)}</span></div>
+    html: `<main class="page ${xs.length ? 'foot1' : ''}" style="gap:12px">${head(esc(c.name), true, ib('more', 'Crate options', 'data-a="opt"') + ib('plus', 'Add records', `data-go="/crate/${esc(id)}/fill"`))}<div class="row" style="gap:18px;font-size:16px"><span><b>${recsOf(c).length}</b> records</span><span><b>${marksIn(c)}</b> marked tracks</span><span class="mut grow" style="text-align:right">${isTonight(c) ? 'Tonight' : when(c)}</span></div>
     <div>${xs.map(row).join('') || `<div class="empty"><p class="mut lg">Nothing packed yet.</p>${btn('Add records', 'add', '', 'plus', 'style="width:220px"')}</div>`}</div></main>${xs.length ? `<div class="foot base">${c.order?.length ? btn('See the running order', 'ord') : btn('Crate is ready', 'ready')}</div>` : tabs('Crates')}`,
     after: fill,
     acts: {

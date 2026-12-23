@@ -2,6 +2,7 @@
    Pairs the user saved come first. A missing BPM or key never rules a track out; the rest of what is known decides. */
 import { S, list, matches } from './store.js';
 import { source } from './tempo.js';
+import { gigDay } from './ui.js';
 
 /* How far a turntable's pitch slider normally goes, up or down. */
 export const REACH = .08;
@@ -42,10 +43,9 @@ export function compare(from, to, use) {
   return good ? { score: sum / all, why } : null;
 }
 
-/* The gig that is on now or next. After midnight last night's crate still counts, until noon. */
+/* The gig that is on now or next. */
 export function crateNow(now = new Date()) {
-  const day = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const since = day(new Date(now.getTime() - 12 * 3600e3));
+  const since = gigDay(now);
   return list('crates').filter(c => c.items.length && (!c.date || c.date >= since)).sort((a, b) => (a.date || '9') < (b.date || '9') ? -1 : 1)[0] || null;
 }
 

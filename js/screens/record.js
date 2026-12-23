@@ -65,6 +65,7 @@ export function main({ id }) {
   };
 }
 
+const pause = () => { const f = $('#pl iframe'); if (f) f.contentWindow.postMessage(JSON.stringify(f.src.includes('youtube') ? { event: 'command', func: 'pauseVideo', args: [] } : { method: 'pause' }), new URL(f.src).origin); };
 /* Starts the video already on screen, when it was paused or did not start by itself. */
 const resume = () => { const f = $('#pl iframe'); if (f) f.contentWindow.postMessage(JSON.stringify(f.src.includes('youtube') ? { event: 'command', func: 'playVideo', args: [] } : { method: 'play' }), new URL(f.src).origin); };
 export function play({ id, tid }) {
@@ -81,7 +82,7 @@ export function play({ id, tid }) {
     ${t.note ? `<div class="card h" style="align-items:flex-start">${ic('note', 20)}<span class="grow" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(t.note)}</span></div>` : ''}
     <h2>On this record</h2><div style="margin-top:-10px" id="here">${r.tracks.map(x => trackRow(r, x, x.id === tid)).join('')}</div></div></main>`,
     after: el => { $('#dock').innerHTML = floating.html(); floating.start($('#dock'), async bpm => { const c = structuredClone(S.records.get(id)), i = c.tracks.findIndex(x => x.id === tid); c.tracks[i] = withValues(c.tracks[i], { bpm }, 'tap'); await saveRecord(c); /* the page is not drawn again, because that would stop the video */ const u = S.records.get(id).tracks.find(x => x.id === tid); $('#now').innerHTML = now(u); rows(); toast(`${t.pos || 'Track'} saved at ${bpm} BPM`); }); if (PREVIEW) { $('#pl', el).innerHTML = '<div class="empty"><h2>Music plays here in the real app</h2><p class="mut">This look-around copy is not allowed to open the YouTube or SoundCloud player.</p></div>'; return; } stop = embed($('#pl', el), t.link, m => { const e = $('#er'); if (e) { e.hidden = false; e.innerHTML = `<span>${esc(m)}</span><span class="mut sm">Choose another link, or open it in YouTube.</span>`; } }); }, leave: () => stop?.(),
-    acts: { next: () => mixPanel(id, tid, mixed(true)), mix: b => pairSheet(id, b.dataset.v, rows), st: () => go(`/stickers/${id}/${tid}`), ln: () => go(`/link/${id}/${tid}`), out: b => openOut(r, r.tracks.find(x => x.id === b.dataset.v)), play: b => b.dataset.v === tid ? resume() : playTrack(id, b.dataset.v, true) }
+    acts: { next: () => mixPanel(id, tid, mixed(true), { pause, resume }), mix: b => pairSheet(id, b.dataset.v, rows), st: () => go(`/stickers/${id}/${tid}`), ln: () => go(`/link/${id}/${tid}`), out: b => openOut(r, r.tracks.find(x => x.id === b.dataset.v)), play: b => b.dataset.v === tid ? resume() : playTrack(id, b.dataset.v, true) }
   };
 }
 

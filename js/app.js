@@ -45,22 +45,31 @@ export function go(to, replace) {
   const d = history.state?.d || 0; if (to === here() && !replace) { view().scrollTo({ top: 0, behavior: 'smooth' }); return; }
   history[replace ? 'replaceState' : 'pushState']({ d: replace ? d : d + 1, p: to }, '', location.pathname + location.search); return render();
 }
-let backAt = 0; // a quick double tap on Back counts once: the phone goes back a moment later, so a second one would skip a page or leave the app
-export function back(fallback = '/') {
-  const now = Date.now(); if (now - backAt < 350) return; backAt = now;
-  if ((history.state?.d || 0) > 0) history.back(); else go(fallback, true);
-}
+let backAt = 0, leaving = 0;
+export function back(fallback = '/') { if ((history.state?.d || 0) > 0) { leaving = Date.now(); history.back(); } else go(fallback, true); }
 
 addEventListener('popstate', () => {
+  leaving = 0;
   if (sheetState.popping) { const r = sheetState.popping; sheetState.popping = null; r(); return; }
   if (sheetState.acts) { dropSheet(); return; }
   if (cur && cur.path === path()) return;
   render(true);
 });
+/* The second half of a double tap must not press whatever has just opened in the same place. */
+let tap = { t: 0 };
+function strayTap(e) {
+  if (!e.detail) return false; // keyboards and screen readers have no place on the screen
+  const on = here() + (sheetState.acts ? ' panel' : ''), stray = e.timeStamp - tap.t < 300 && on !== tap.on && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 30;
+  if (!stray) tap = { t: e.timeStamp, x: e.clientX, y: e.clientY, on }; return stray;
+}
+document.addEventListener('click', e => { if (strayTap(e)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 document.addEventListener('click', async e => {
   const veil = e.target.matches?.('[data-veil]'), c = e.target.closest('[data-close]'); if (veil || c) return closeSheet();
   const b = e.target.closest('[data-a],[data-go],[data-back]'); if (!b || b.disabled) return;
-  if (b.hasAttribute('data-back')) return cur?.back ? cur.back() : back();
+  if (Date.now() - leaving < 600 && !b.closest('#layer')) return; // this page is on its way out: a second tap on Save must not save again
+  if (b.hasAttribute('data-back')) { // a quick double tap on Back counts once, or it would skip a page or leave the app
+    if (Date.now() - backAt < 350) return; backAt = Date.now(); return cur?.back ? cur.back() : back();
+  }
   if (b.dataset.go) { await closeSheet(); return go(b.dataset.go); }
   const acts = b.closest('#layer') ? sheetState.acts : cur?.acts, fn = acts?.[b.dataset.a];
   if (fn && !b.dataset.busy) { b.dataset.busy = 1; try { await fn(b, e); } catch (x) { fail(x); } finally { delete b.dataset.busy; } }

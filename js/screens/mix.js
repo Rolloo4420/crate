@@ -5,6 +5,7 @@ import { small, fill } from '../covers.js';
 import { suggest, crateNow, moodsOf, pitch, REACH } from '../mix.js';
 import { go } from '../app.js';
 
+const ROOM = 230; // the least height, in pixels, that still shows a suggestion
 const RULES = [['mood', 'Stickers'], ['bpm', 'BPM'], ['key', 'Key']];
 const rules = () => ({ mood: true, bpm: true, key: true, ...S.set.mix?.use });
 const words = xs => xs.length < 3 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`;
@@ -30,9 +31,9 @@ function marks(from, x, use) {
 const row = (from, x, k, use) => `<button type="button" class="mixr" data-a="pick" data-v="${k}"><span class="row" style="gap:12px">${small(x.r, 52)}<span class="col grow"><span class="b cut">${esc(x.t?.title || x.r.title || 'Untitled')}</span><span class="mut sm cut">${esc([x.t?.title ? x.r.title : '', x.r.artist].filter(Boolean).join(', '))}</span></span>${x.marked ? `<span class="warn" role="img" aria-label="Marked in the crate">${ic('star', 16)}</span>` : ''}</span>${marks(from, x, use)}<span class="sr">${x.pair ? 'You saved this pair. ' : ''}${esc(because(from, x))}</span></button>`;
 
 /* pick is called with the chosen record and track once the panel has closed. */
-export function mixPanel(rid, tid, pick) {
+export function mixPanel(rid, tid, pick, player) {
   const r = S.records.get(rid), crate = crateNow(); if (!r) return;
-  let t = r.tracks.find(x => x.id === tid) || r.tracks.find(x => crate?.items.some(i => i.rid === rid && i.marks.includes(x.id))) || r.tracks.find(x => x.bpm) || r.tracks[0] || null, found = [];
+  let t = r.tracks.find(x => x.id === tid) || r.tracks.find(x => crate?.items.some(i => i.rid === rid && i.marks.includes(x.id))) || r.tracks.find(x => x.bpm) || r.tracks[0] || null, found = [], place, done;
   let where = crate && S.set.mix?.where !== 'all' ? 'crate' : 'all';
   const body = () => {
     const use = rules(), from = t || {}; found = suggest(rid, t?.id, { use, crate: where === 'crate' ? crate : null });
@@ -51,9 +52,19 @@ export function mixPanel(rid, tid, pick) {
   }, s => {
     const veil = s.parentElement, video = $('#pl'); veil.classList.add('side'); s.setAttribute('aria-label', 'Mix next');
     /* in the player the panel starts under the video, which must stay visible while it plays */
-    if (video) { veil.classList.add('under'); view().scrollTop = 0; veil.style.top = Math.round(video.getBoundingClientRect().bottom) + 'px'; }
+    if (video) {
+      let held = false;
+      place = () => {
+        if ($('#upright')?.offsetHeight) return; // the phone was only tilted: the music plays on
+        view().scrollTop = 0; const y = Math.round(video.getBoundingClientRect().bottom), room = innerHeight - y >= ROOM;
+        veil.classList.toggle('under', room); veil.style.top = room ? y + 'px' : '';
+        /* no room under the video, for example in a split screen: the panel takes the whole screen and the video waits */
+        if (!room && !held) { held = true; player?.pause(); } else if (room && held) { held = false; player?.resume(); }
+      };
+      place(); addEventListener('resize', place); done = () => { removeEventListener('resize', place); if (held) player?.resume(); };
+    }
     paint(); swipe(s);
-  });
+  }, () => done?.());
 }
 
 /* Swiping the panel to the right closes it. */

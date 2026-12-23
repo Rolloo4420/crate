@@ -6,6 +6,8 @@ import { hasDraft } from './add.js';
 
 export const fresh = () => ({ moods: [], lo: BPM[0], hi: BPM[1], sort: 'new' });
 let F = fresh(); export const isOn = f => f.moods.length || f.lo > BPM[0] || f.hi < BPM[1];
+/* A mood that was deleted must not keep hiding records. */
+export const tidy = f => { f.moods = f.moods.filter(m => S.moods.has(m)); return f; };
 export const resetFilter = () => { F = fresh(); };
 
 export const moodChips = f => `<div class="chips slim" role="group" aria-label="Mood"><button type="button" class="chip ${f.moods.length ? '' : 'on'}" data-a="mood" data-v="" aria-pressed="${!f.moods.length}">All</button>${moods().map(m => { const on = f.moods.includes(m.id); return `<button type="button" class="chip ${on ? 'on' : ''}" data-a="mood" data-v="${esc(m.id)}" aria-pressed="${on}">${dot(m, 13)}<span>${esc(m.name)}</span></button>`; }).join('')}</div>`;
@@ -34,7 +36,7 @@ export function filterSheet(f, done, shelf) {
 }
 
 export function main() {
-  const shelf = S.shelves.get(S.set.shelf) || null, recs = filtered(F, shelf?.id), all = S.records.size, on = isOn(F);
+  tidy(F); const shelf = S.shelves.get(S.set.shelf) || null, recs = filtered(F, shelf?.id), all = S.records.size, on = isOn(F);
   const count = shelf || on ? `${shelf ? esc(shelf.name) + ', ' : ''}${plural(recs.length, 'record')}` : plural(all, 'record');
   let stop;
   const empty = !all ? `<div class="empty"><div style="width:170px;opacity:.9">${logo(170, 38)}</div><h2 style="font-size:24px;margin-top:10px">Your shelf is empty</h2><p class="mut lg">Take a picture of your first record to start it.</p><div style="width:260px;display:flex;flex-direction:column;gap:10px;margin-top:8px">${btn('Add a record', 'add', '', 'plus')}${goBtn('Bring in my Discogs collection', '/discogs', 'none')}</div></div>`
