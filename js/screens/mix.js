@@ -1,5 +1,5 @@
 /* Mix next: a panel that slides in from the right, only when asked for, with what mixes well after a track. */
-import { $, view, esc, ic, sheetHead, openSheet, closeSheet, btn } from '../ui.js';
+import { $, esc, ic, sheetHead, openSheet, closeSheet, btn } from '../ui.js';
 import { S, M, setting } from '../store.js';
 import { small, fill } from '../covers.js';
 import { suggest, crateNow, moodsOf, pitch, REACH } from '../mix.js';
@@ -56,7 +56,7 @@ export function mixPanel(rid, tid, pick, player) {
       let held = false;
       place = () => {
         if ($('#upright')?.offsetHeight) return; // the phone was only tilted: the music plays on
-        view().scrollTop = 0; const y = Math.round(video.getBoundingClientRect().bottom), room = innerHeight - y >= ROOM;
+        const y = Math.round(video.getBoundingClientRect().bottom), room = innerHeight - y >= ROOM;
         veil.classList.toggle('under', room); veil.style.top = room ? y + 'px' : '';
         /* no room under the video, for example in a split screen: the panel takes the whole screen and the video waits */
         if (!room && !held) { held = true; player?.pause(); } else if (room && held) { held = false; player?.resume(); }
