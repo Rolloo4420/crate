@@ -16,7 +16,7 @@ import { fresh, moodChips, toggleMood } from './shelf.js';
 const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const installed = () => PREVIEW || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 let prompt = null; addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; });
-const tick = (t = '') => p => { const x = $('#prog'); if (x) x.innerHTML = `${bar(p * 100, '#ff7f50')}<span class="mut sm num">${t} ${Math.round(p * 100)}%</span>`; };
+const tick = (t = '') => p => { const x = $('#prog'); if (x) x.innerHTML = `${bar(p * 100, 'var(--o)')}<span class="mut sm num">${t} ${Math.round(p * 100)}%</span>`; };
 const pick = multiple => new Promise(r => { const i = document.createElement('input'); i.type = 'file'; i.multiple = multiple; i.hidden = true; const end = x => { i.remove(); r(x); }; i.onchange = () => end([...i.files]); i.oncancel = () => end([]); document.body.append(i); i.click(); });
 let awake; const busy = async fn => { try { awake = await navigator.wakeLock?.request('screen').catch(() => null); return await fn(); } finally { awake?.release?.().catch(() => { }); awake = null; } };
 
@@ -93,7 +93,7 @@ const DRIVE_STEPS = ['Tap <b>Back up with Google</b>.', 'Choose your Google acco
 export async function backup() {
   const fold = await folder();
   const n = real().length, un = unsaved().length, on = !!S.set.drive, run = drive.running(), pk = real().filter(r => r.photo && r.loc !== 'here').length;
-  const prog = () => { const p = drive.running(); return p ? `${bar(p.of ? p.done / p.of * 100 : 3, '#ff7f50')}<span class="sm num">${p.of ? `${fmt(p.done)} of ${fmt(p.of)} photos ${p.what === 'backup' ? 'saved' : 'back'}. Keep Crate open.` : 'Checking your Drive…'}</span>` : ''; };
+  const prog = () => { const p = drive.running(); return p ? `${bar(p.of ? p.done / p.of * 100 : 3, 'var(--o)')}<span class="sm num">${p.of ? `${fmt(p.done)} of ${fmt(p.of)} photos ${p.what === 'backup' ? 'saved' : 'back'}. Keep Crate open.` : 'Checking your Drive…'}</span>` : ''; };
   const onDrive = () => { const x = $('#dr'); if (!x) return; if (drive.running()) x.innerHTML = prog(); else render(); };
   const lost = pk ? `<span class="mut sm">${plural(pk, 'packed or waiting photo is', 'packed or waiting photos are')} not on this phone, so only the small covers go in. Keep the older backup that has them.</span>` : '', none = n ? '' : 'disabled';
   const top = (icon, t, sub) => `<div class="row">${ic(icon, 28)}<div class="col grow"><span class="b lg">${t}</span><span class="mut sm">${sub}</span></div></div>`, pg = '<div id="prog" class="col" style="gap:8px"></div>', first = !S.set.lastBackup && !drive.available();
@@ -149,7 +149,7 @@ let looked = null; // {sets, unread, on}: backup files chosen, before anything i
 let found = null; const offer = p => { found = p; return here() === '/restore' ? render() : go('/restore'); };
 export function restore() {
   const f = found, k = looked; drive.warm(); if (k) return chosen(k);
-  const onDrive = () => { const p = drive.running(), x = $('#prog'); if (p?.of && x) x.innerHTML = `${bar(p.done / p.of * 100, '#ff7f50')}<span class="mut sm num">${fmt(p.done)} of ${fmt(p.of)} photos back</span>`; };
+  const onDrive = () => { const p = drive.running(), x = $('#prog'); if (p?.of && x) x.innerHTML = `${bar(p.done / p.of * 100, 'var(--o)')}<span class="mut sm num">${fmt(p.done)} of ${fmt(p.of)} photos back</span>`; };
   return {
     html: `<main class="page foot2">${head('Restore', true)}<h1 style="margin-top:6px">Bring your collection back</h1><p class="mut lg">${f ? real().length ? 'This Drive already has a Crate backup. It will be joined with the records on this phone, and nothing here is lost.' : 'This phone has no records saved, but your backup does.' : 'Choose where your backup is. Records already on this phone stay, and the newest edit of each one is kept.'}</p>
     ${f ? `<div class="card h" style="align-items:center">${ic('cloud', 28)}<div class="col grow"><span class="b lg">${plural(f.count, 'record')}</span><span class="mut sm">Google Drive, ${ago(f.made)}</span></div></div>` : ''}${f ? '' : `${drive.available() ? `<div class="card">${steps('From Google Drive', true, ['Tap <b>Restore from Google Drive</b> below.', 'Choose the same Google account you backed up with.', 'Tap <b>Restore my collection</b> and keep Crate open until the photos are in.'])}</div>` : ''}<div class="card">${steps(drive.available() ? 'From a backup file' : 'How to do it', !drive.available(), ['Tap <b>Choose my backup</b> below.', `Open ${iOS ? '<b>iCloud Drive</b>' : 'the folder you chose, <b>Drive</b>'}, or wherever you saved it.`, 'Tap <b>Select</b> and choose your <b>crate-backup</b> files. Not sure which? Choose them all, and Crate finds the newest.'])}</div>${installed() ? '' : '<p class="mut">Moving to a new phone? Add Crate to your Home Screen first, then restore from there.</p>'}`}<div id="prog" class="col" style="gap:8px"></div></main>

@@ -3,6 +3,8 @@
 @font-face{font-family:"Familjen Grotesk";src:url(fonts/familjen-grotesk-latin-wght-normal.woff2) format("woff2");font-weight:400 700;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+2000-206F,U+20AC,U+2122}
 @font-face{font-family:"Familjen Grotesk";src:url(fonts/familjen-grotesk-latin-ext-wght-normal.woff2) format("woff2");font-weight:400 700;font-display:swap;unicode-range:U+0100-02BA,U+1E00-1E9F}
 :root{--bg:#1f1e21;--sf:#302e32;--sf2:#454248;--line:#514d54;--ink:#f3efe9;--mut:#c2bbb7;--ok:#7fd1a8;--o:#ff7f50;--k:#2a0f05;--fam:"Familjen Grotesk",Inter,sans-serif;--top:max(16px,env(safe-area-inset-top));--bot:max(18px,env(safe-area-inset-bottom));color-scheme:dark}
+/* The iPhone's app switcher shows ordinary colours too strongly, so the open app looked duller. This is the same orange in the screen's wider colours. */
+@supports (color:color(display-p3 1 1 1)){:root{--o:color(display-p3 1 .498 .314)}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{overscroll-behavior:none;background:var(--bg);-webkit-text-size-adjust:100%;height:100%;overflow:hidden}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.35 Inter,system-ui,sans-serif;overscroll-behavior:none;height:100%;overflow:hidden}
