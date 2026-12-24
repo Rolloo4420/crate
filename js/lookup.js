@@ -26,30 +26,43 @@ const sameCat = (q, h) => !!key(q) && String(h.cat || '').split(',').some(c => k
 const asTyped = (q, h) => String(h.cat || '').split(',').some(c => norm(c).trim() === norm(q).trim());
 /* Sure: the catalogue number is the same, or every word asked for is in the result. Anything else is only offered, never filled in. */
 export const isSure = (q, h) => sameCat(q, h) || (w => !!w.length && w.every(x => norm(`${h.name} ${h.cat} ${h.label || ''}`).includes(x)))(norm(q).split(/[^\p{L}\p{N}]+/u).filter(Boolean));
-const rank = (q, hits) => { const seen = new Set(); return hits.filter(h => { const k = h.src + h.id; return !seen.has(k) && seen.add(k); }).map(h => ({ ...h, sure: isCode(q) || isSure(q, h) })).sort((a, b) => (sameCat(q, b) - sameCat(q, a)) || (asTyped(q, b) - asTyped(q, a)) || (b.sure - a.sure) || (!!b.vinyl - !!a.vinyl)).slice(0, 20); };
+/* Part of a number or name fits many records. One is only taken without asking when the whole number or name is there and points to a single title. */
+const certain = (q, hits) => {
+  if (isCode(q)) return () => true;
+  const one = f => { const got = hits.filter(f); return new Set(got.map(h => key(h.name))).size === 1 && f; };
+  const whole = /\p{L}/u.test(q) && /\d/.test(q) && key(q).length > 3, words = norm(q).split(/[^\p{L}\p{N}]+/u).filter(Boolean).length > 1;
+  return whole && one(h => sameCat(q, h)) || one(h => key(h.name) === key(q)) || words && !hits.some(h => sameCat(q, h)) && one(h => isSure(q, h)) || (() => false);
+};
+const unique = hits => { const seen = new Set(); return hits.filter(h => { const k = h.src + h.id; return !seen.has(k) && seen.add(k); }); };
+const rank = (q, all) => { const hits = unique(all), sure = certain(q, hits); return hits.map(h => ({ ...h, sure: sure(h) })).sort((a, b) => (sameCat(q, b) - sameCat(q, a)) || (asTyped(q, b) - asTyped(q, a)) || (b.sure - a.sure) || (!!b.vinyl - !!a.vinyl)).slice(0, 20); };
 /* Shops and labels write the same number as UR-049, UR 049 or UR049. */
 export function catForms(q) { const t = q.trim(), m = /^(\p{L}+)[\s\-_.]*(\d.*)$/u.exec(t); return [...new Set(m ? [t, `${m[1]} ${m[2]}`, `${m[1]}-${m[2]}`, m[1] + m[2]] : [t])]; }
 
 /* Discogs hides why it refused a request, so any failure there falls back to MusicBrainz. */
-export async function find(q) {
+const kept = new Map(), KEEP = 600000;
+/* Answers are kept for ten minutes, so coming back to a search shows it at once. */
+const remember = async (k, ask) => { const o = kept.get(k); if (o && Date.now() - o.at < KEEP) return structuredClone(o.v); const v = await ask(); if (Array.isArray(v) ? v.length : v) { kept.set(k, { at: Date.now(), v }); if (kept.size > 60) kept.delete(kept.keys().next().value); } return structuredClone(v); };
+export const find = q => remember(`q ${!!S.set.discogs} ${q}`, () => findNow(q));
+async function findNow(q) {
   if (!S.set.discogs) return rank(q, await findMB(q));
   let r; try { r = rank(q, await findDiscogs(q)); } catch (e) { const m = await findMB(q).catch(() => []); if (m.length) return rank(q, m); throw e; }
-  return r[0]?.sure ? r : rank(q, [...r, ...await findMB(q).catch(() => [])]);
+  return r.some(h => h.sure || isSure(q, h)) ? r : rank(q, [...r, ...await findMB(q).catch(() => [])]);
 }
 /* Tries a token on a real search before it is saved. */
 export const checkToken = token => json(`${DG}/database/search?${qs({ q: 'vinyl', per_page: 1, token })}`, 'Discogs');
-export const details = hit => hit.src === 'discogs' ? discogsDetails(hit.id) : mbDetails(hit.id);
+export const details = hit => remember(`d ${hit.src} ${hit.id}`, () => hit.src === 'discogs' ? discogsDetails(hit.id) : mbDetails(hit.id));
 
 async function findDiscogs(q) {
   const base = { type: 'release', per_page: 15, token: S.set.discogs };
   const go = async o => (await json(`${DG}/database/search?${qs({ ...base, ...o })}`, 'Discogs')).results || [];
   const plain = q.replace(/\s[-–—]\s/g, ' ').trim(), [by, ...rest] = q.split(/\s[-–—]\s/), name = rest.join(' - ');
-  const tries = isCode(q) ? [{ barcode: digits(q) }] : [...(looksCat(q) ? catForms(q).map(catno => ({ catno })) : []), { q: plain, format: 'Vinyl' }, { q: plain }, name ? { artist: by, track: name } : { track: plain }];
+  const [typed, ...forms] = looksCat(q) ? catForms(q).map(catno => ({ catno })) : [];
+  /* each step only runs if the one before found nothing sure; what is in one step is asked at the same time */
+  const steps = isCode(q) ? [[{ barcode: digits(q) }]] : [typed ? [typed] : [], forms, [{ q: plain, format: 'Vinyl' }], [{ q: plain }, name ? { artist: by, track: name } : { track: plain }]].filter(x => x.length);
   let all = [];
-  for (const t of tries) {
-    all = all.concat((await go(t)).map(x => ({ src: 'discogs', id: x.id, name: x.title, sub: [x.year, x.country, (x.format || []).slice(0, 3).join(', ')].filter(Boolean).join(', '), cat: x.catno || '', label: (x.label || []).join(' '), vinyl: /vinyl/i.test((x.format || []).join()), thumb: x.thumb || '' })));
-    if (all.some(h => t.catno ? sameCat(q, h) : isSure(q, h))) break;
-    if (t.track && all.length) break;
+  for (const step of steps) {
+    all = all.concat((await Promise.all(step.map(go))).flat().map(x => ({ src: 'discogs', id: x.id, name: x.title, sub: [x.year, x.country, (x.format || []).slice(0, 3).join(', ')].filter(Boolean).join(', '), cat: x.catno || '', label: (x.label || []).join(' '), vinyl: /vinyl/i.test((x.format || []).join()), thumb: x.thumb || '' })));
+    if (all.some(h => step[0].catno ? sameCat(q, h) : isSure(q, h))) break;
   }
   return all;
 }
