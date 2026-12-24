@@ -300,3 +300,4 @@ textarea.in{height:auto;min-height:92px;padding:12px 14px;line-height:1.45;resiz
 .two{min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 #now{white-space:nowrap}
 #er button{padding-inline:10px;font-size:15px}
+#prog:empty{display:none}
