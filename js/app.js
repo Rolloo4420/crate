@@ -14,6 +14,7 @@ import * as pairs from './screens/pairs.js';
 import * as collection from './screens/collection.js';
 import { wake } from './collection.js';
 import { tv } from './player.js';
+import { way } from './screens/where.js';
 import * as safe from './screens/safe.js';
 
 const R = [
@@ -88,6 +89,8 @@ export function fail(x) {
   await add.loadDraft(); history.replaceState({ d: 0, p: here() }, '', location.pathname + location.search); await render();
   if (db.temporary) toast('This browser is not letting Crate save. Anything you add here disappears when you close it.');
   safe.boot(); wake();
+  /* the video player is made ready now, so that the first Listen does not have to wait for it */
+  if (!PREVIEW) afterIntro(() => setTimeout(() => { if (store.S.records.size && ['', 'yt'].includes(way()) && !navigator.connection?.saveData) tv.warm(); }, 800));
   if (!PREVIEW && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
     const had = !!navigator.serviceWorker.controller; let once = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !once) { once = true; afterIntro(() => location.reload()); } });

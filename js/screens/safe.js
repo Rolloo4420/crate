@@ -65,7 +65,7 @@ export async function more() {
   };
 }
 export function about() {
-  return { html: `<main class="page">${head('About Crate', true)}<div class="row">${logo(64, 15)}<div class="col"><span class="b lg">Crate ${VERSION}</span><span class="mut sm">Your collection stays on your phone and in your own backup.</span></div></div><p class="mut xs">Window ${innerWidth} × ${innerHeight}, screen ${screen.width} × ${screen.height}</p><div class="card sm"><p>Music plays from YouTube and SoundCloud in their own players. Nothing is saved on your phone.</p><p>This application uses Discogs' API but is not affiliated with, sponsored or endorsed by Discogs. “Discogs” is a trademark of Zink Media, LLC.</p><p>BPM and key data from <a href="https://getsongbpm.com" target="_blank" rel="noopener" style="color:inherit">GetSongBPM</a>, when you connect it.</p><p>Release data also comes from MusicBrainz, a community-maintained open encyclopedia of music.</p><p>Barcode reading by ZXing (Apache 2.0). Label reading by PaddleOCR and RapidOCR (Apache 2.0) with ONNX Runtime (MIT), on your phone. Typefaces Inter and Familjen Grotesk (SIL Open Font License).</p></div></main>` };
+  return { html: `<main class="page">${head('About Crate', true)}<div class="row">${logo(64, 15)}<div class="col"><span class="b lg">Crate ${VERSION}</span><span class="mut sm">Your collection stays on your phone and in your own backup.</span></div></div><p class="mut xs">Window ${innerWidth} × ${innerHeight}, screen ${screen.width} × ${screen.height}${videoTime()}</p><div class="card sm"><p>Music plays from YouTube and SoundCloud in their own players. Nothing is saved on your phone.</p><p>This application uses Discogs' API but is not affiliated with, sponsored or endorsed by Discogs. “Discogs” is a trademark of Zink Media, LLC.</p><p>BPM and key data from <a href="https://getsongbpm.com" target="_blank" rel="noopener" style="color:inherit">GetSongBPM</a>, when you connect it.</p><p>Release data also comes from MusicBrainz, a community-maintained open encyclopedia of music.</p><p>Barcode reading by ZXing (Apache 2.0). Label reading by PaddleOCR and RapidOCR (Apache 2.0) with ONNX Runtime (MIT), on your phone. Typefaces Inter and Familjen Grotesk (SIL Open Font License).</p></div></main>` };
 }
 const SITE = location.origin + location.pathname.replace(/[^/]*$/, '');
 export function autofill() {
@@ -190,6 +190,8 @@ function chosen(k) {
 }
 
 /* ---- health ---- */
+/* How long the last video took to start, to see on a real phone where the time goes. */
+const videoTime = () => { try { const [a, b] = JSON.parse(localStorage.getItem('crate-yt')), s = x => (x / 1000).toFixed(1); return `<br>Last video started after ${s(b)} s${a ? `, ${s(a)} s of it for the player` : ''}`; } catch { return ''; } };
 export async function healthScreen() {
   const h = await health(), first = shelves().find(s => !s.packed && shelfRecords(s.id).length), frees = first ? shelfRecords(first.id).reduce((n, r) => n + (r.loc === 'here' && r.photo ? r.photo.size : 0), 0) : 0;
   const card = (c, t, p, b) => `<div class="card ${c}"><span class="big">${t}</span><span style="font-size:16px">${p}</span>${b}</div>`;

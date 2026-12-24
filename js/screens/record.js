@@ -94,14 +94,14 @@ export function main({ id }) {
   };
 }
 
-const SAY = { load: 'Getting the video…', ready: 'Starting…', play: 'Playing from YouTube.', tap: 'Tap the video to start it.' };
+const SAY = { load: 'Getting the player ready…', ready: 'Starting…', wait: 'Loading the video…', play: 'Playing from YouTube.', tap: 'Tap the video to start it.' };
 export function play({ id, tid }) {
   const r = S.records.get(id), t = r?.tracks.find(x => x.id === tid); if (!t?.link) return null; const rows = () => { const h = $('#here'); if (h) h.innerHTML = S.records.get(id).tracks.map(x => trackRow(S.records.get(id), x, x.id === tid)).join(''); };
   let stop; const player = { pause: pausePlayer, resume: resumePlayer }, worn = t => `${dots(t.moods, 24)}<span class="grow two">${esc(M(t.moods).map(m => m.name).join(', ')) || '<span class="mut">No stickers on this track</span>'}</span>`, wide = t => `${t.moods.length ? 84 + 28 * Math.min(4, t.moods.length) : 130}px`; /* the room the stickers and their names need; with less, they get a line of their own */ const now = t => t.bpm ? `${t.bpm} BPM${t.key ? ` &nbsp;${esc(t.key)}` : ''}` : '';
   return {
     top: true,
     html: `<main class="held"><div style="flex:none"><div class="row" style="padding:calc(var(--top) + 8px) 18px 12px">${ib('back', 'Back', 'data-back')}<div class="col grow"><h1 class="cut" style="font-size:18px">${esc(t.title || 'Untitled')}</h1><span class="mut sm cut">${esc(r.title)}, ${esc(t.pos)}</span></div></div>
-    <div class="player" id="pl" ${t.link.type === 'sc' ? 'style="aspect-ratio:auto;height:300px"' : ''}>${t.link.type === 'yt' ? '<div class="spin"></div>' : ''}</div></div><div class="page" id="pg" style="padding-top:16px;gap:14px">
+    <div class="player" id="pl" ${t.link.type === 'sc' ? 'style="aspect-ratio:auto;height:300px"' : ''}>${t.link.type === 'yt' ? `<div class="pic" style="background-image:url(https://i.ytimg.com/vi/${esc(t.link.id)}/mqdefault.jpg)"></div><div class="spin"></div>` : ''}</div></div><div class="page" id="pg" style="padding-top:16px;gap:14px">
     <p id="er" class="card" hidden></p><div class="row" style="margin:-14px 0;gap:10px"><p class="mut sm grow" id="say" role="status">${t.link.type === 'yt' ? SAY.load : 'If it does not start by itself, tap the player.'}</p><button type="button" class="wrong" data-a="fix" data-v="${esc(tid)}">Wrong track?</button></div><div class="row" style="gap:14px;flex-wrap:wrap"><span class="row" id="worn" style="gap:14px;min-width:0;flex:1 1 ${wide(t)}">${worn(t)}</span><span class="row" style="gap:14px;margin-left:auto;flex:none"><span class="b lg num" id="now">${now(t)}</span><button type="button" class="stko" data-a="stick" aria-label="Stickers for this track">${ic('mood', 24)}</button>${floating.small()}</span></div>
     ${btn('Mix next', 'next', 's', 'pair')}
     <div class="row" style="gap:10px">${btn('Track info', 'st', 'ghost s', 'info')}${btn('Change link', 'ln', 'ghost s', 'link')}</div>
