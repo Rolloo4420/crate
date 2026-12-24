@@ -61,27 +61,41 @@ export const afterIntro = f => document.getElementById('intro') ? addEventListen
 /* small: a short message that takes little room and goes after 3 seconds, also when it has a button */
 export function toast(msg, action, fn, small) { afterIntro(() => showToast(msg, action, fn, small)); }
 function showToast(msg, action, fn, small) {
-  const el = $('#toast'); el.classList.toggle('mini', !!small); el.innerHTML = `<span>${esc(msg)}</span>${action ? `<button type="button">${esc(action)}</button>` : ''}`;
-  if (action) $('button', el).onclick = () => { el.classList.remove('on'); fn(); };
-  el.classList.add('on'); clearTimeout(tt); stay = small ? 3000 : action ? 8000 : 3200; tt = setTimeout(hide, stay); swipe(el);
+  const el = $('#toast'); settle(el); el.classList.toggle('mini', !!small); el.innerHTML = `<span>${esc(msg)}</span>${action ? `<button type="button">${esc(action)}</button>` : ''}`;
+  if (action) $('button', el).onclick = () => { hide(); fn(); };
+  el.classList.add('on'); clearTimeout(tt); stay = small ? 3000 : action ? 8000 : 3200; tt = setTimeout(hide, stay);
 }
-let stay = 0; const hide = () => $('#toast').classList.remove('on');
+let stay = 0, from = null, moved = false, gone; const hide = () => $('#toast').classList.remove('on');
+/* Back to its resting place at once, unseen: a new message must not fly in from where the last one was swiped to. */
+function settle(el) {
+  clearTimeout(gone); from = null; el.classList.remove('held'); if (!el.style.transform) return;
+  el.style.transition = 'none'; el.style.transform = el.style.opacity = ''; el.getBoundingClientRect(); el.style.transition = '';
+}
 /* A message follows the finger and goes away when it is swiped up or to either side. A tap on it closes it too. */
 function swipe(el) {
-  el.style.transform = el.style.opacity = ''; el.classList.remove('held'); if (el.onpointerdown) return; let from = null, moved = false;
-  const at = e => { const x = e.clientX - from.x, y = e.clientY - from.y, side = Math.abs(x) > Math.abs(y); return side ? [x, 0] : [0, y > 0 ? y / 5 : y]; }; // it hardly gives when pulled down
-  el.onpointerdown = e => { from = { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId }; moved = false; clearTimeout(tt); };
+  /* The way it goes is chosen once, when the finger starts to move, so that a slanted swipe does not make it jump. */
+  const at = e => { const d = from.side ? e.clientX - from.x : e.clientY - from.y; return from.side || d < 0 ? d : d / 5; }; // it hardly gives when pulled down
+  const put = d => { el.style.transform = `translate(-50%, 0) translate(${from.side ? `${d}px, 0` : `0, ${d}px`})`; el.style.opacity = 1 - Math.min(.6, Math.abs(d) / 300); };
+  el.onpointerdown = e => { if (from || !e.isPrimary || !el.classList.contains('on')) return; from = { x: e.clientX, y: e.clientY, id: e.pointerId, trail: [] }; moved = false; clearTimeout(tt); };
   el.onpointermove = e => {
-    if (!from || e.pointerId !== from.id) return; const [x, y] = at(e); if (!moved && Math.hypot(x, y) < 6) return;
-    if (!moved) { moved = true; el.classList.add('held'); el.setPointerCapture(e.pointerId); } el.style.transform = `translate(calc(-50% + ${x}px), ${y}px)`; el.style.opacity = 1 - Math.min(.7, Math.hypot(x, y) / 260);
+    if (!from || e.pointerId !== from.id) return;
+    if (!moved) { const x = e.clientX - from.x, y = e.clientY - from.y; if (Math.hypot(x, y) < 6) return; moved = true; Object.assign(from, { side: Math.abs(x) > Math.abs(y), x: e.clientX, y: e.clientY }); el.classList.add('held'); el.setPointerCapture(e.pointerId); }
+    const d = at(e); put(d); from.trail = [...from.trail.filter(p => e.timeStamp - p.t < 80), { d, t: e.timeStamp }];
   };
   el.onpointerup = el.onpointercancel = e => {
-    if (!from || e.pointerId !== from.id) return; const [x, y] = at(e), d = Math.max(Math.abs(x), -y), fast = d / Math.max(1, e.timeStamp - from.t) > .4; from = null; el.classList.remove('held');
-    if (e.type === 'pointerup' && moved && (d > 45 || d > 14 && fast)) { el.style.transform = x ? `translate(calc(-50% + ${Math.sign(x) * innerWidth}px), 0)` : 'translate(-50%, -140px)'; el.style.opacity = 0; return hide(); }
+    if (!from || e.pointerId !== from.id) return; const f = from; from = null; if (!moved) { tt = setTimeout(hide, Math.min(stay, 3000)); return; }
+    const a = f.trail[0], z = f.trail.at(-1), d = z.d, v = z.t > a.t && e.timeStamp - z.t < 60 ? (z.d - a.d) / (z.t - a.t) : 0, way = Math.sign(d); // v: pixels per millisecond as the finger let go
+    el.classList.remove('held');
+    if (e.type === 'pointerup' && (f.side || d < 0) && (Math.abs(d) > 45 && v * way > -.1 || Math.abs(d) > 8 && v * way > .35)) {
+      const far = f.side ? (innerWidth + el.offsetWidth) / 2 + 10 : el.offsetTop + el.offsetHeight + 10, left = Math.max(40, far - Math.abs(d)), ms = Math.min(260, Math.max(110, left / Math.max(.9, Math.abs(v))));
+      el.style.transition = `transform ${ms}ms ease-out, opacity ${ms}ms ease-out`; el.style.transform = `translate(-50%, 0) translate(${f.side ? `${way * far}px, 0` : `0, ${-far}px`})`; el.style.opacity = 0; hide();
+      gone = setTimeout(() => settle(el), ms + 40); return;
+    }
     el.style.transform = el.style.opacity = ''; tt = setTimeout(hide, Math.min(stay, 3000));
   };
-  el.addEventListener('click', e => { if (moved) { e.preventDefault(); e.stopPropagation(); } else if (!e.target.closest('button')) hide(); }, true);
+  el.addEventListener('click', e => { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } else if (!e.target.closest('button')) hide(); }, true);
 }
+swipe($('#toast'));
 
 /* bottom sheet, tied to the phone's back button */
 export const sheetState = { acts: null, popping: null, from: null, onClose: null };
