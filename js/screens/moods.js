@@ -1,6 +1,6 @@
 import { $, esc, ic, dot, ib, btn, head, tabs, field, plural, uid, ask, toast, fmt } from '../ui.js';
 import { S, moods, list, allMoods, saveThing, deleteMood, norm, start } from '../store.js';
-import { cover, fill, grid, small, dots } from '../covers.js';
+import { cover, fill, grid } from '../covers.js';
 import { go, back, render } from '../app.js';
 
 const COLS = ['#f5c93f', '#fb8b34', '#f0483c', '#ff8fb0', '#d774ea', '#8d6bff', '#4f83ff', '#9fd4ff', '#3cc4a4', '#9ccc4a', '#a9724a', '#f1ece4'];
@@ -28,13 +28,11 @@ export function main() {
 /* every record with this sticker, on the record itself or on one of its tracks */
 export function records({ id }) {
   const m = S.moods.get(id); if (!m) return null; const recs = list('records').filter(r => allMoods(r).has(id)).sort((a, b) => b.added - a.added); let stop;
-  const where = r => { const t = r.tracks.filter(t => t.moods.includes(id)).map(t => t.pos || t.title); return r.moods.includes(id) ? t.length ? `Whole record, also ${t.join(', ')}` : 'Whole record' : `Only ${t.length > 1 ? 'tracks' : 'track'} ${t.join(', ')}`; };
-  const rows = globalThis.ROWS;
   return {
     keep: true,
     html: `<main class="page" style="gap:16px"><div class="head"><button type="button" class="ib" data-back aria-label="Back">${ic('back')}</button>${dot(m, 30)}<div class="col grow"><h1 class="cut">${esc(m.name)}</h1><span class="mut xs">${plural(recs.length, 'record')}</span></div></div>
-    ${!recs.length ? '<div class="empty"><h2>No records here now</h2><p class="mut">Put this sticker on a record and it shows up here.</p></div>' : rows ? `<div>${recs.map(r => `<button type="button" class="li" data-go="/record/${esc(r.id)}">${small(r, 56)}<span class="col grow"><span class="b cut">${esc(r.title || 'Untitled')}</span><span class="mut sm cut">${esc(r.artist)}</span><span class="mut xs cut">${esc(where(r))}</span></span><span class="num mut">${r.tracks[0]?.bpm || ''}</span></button>`).join('')}</div>` : '<div class="grid"></div>'}</main>${tabs('Moods')}`,
-    after: el => { fill(el); const g = $('.grid', el); if (g) stop = grid(g, recs, { small: true, tap: r => go('/record/' + r) }); }, leave: () => stop?.()
+    ${!recs.length ? '<div class="empty"><h2>No records here now</h2><p class="mut">Put this sticker on a record and it shows up here.</p></div>' : '<div class="grid"></div>'}</main>${tabs('Moods')}`,
+    after: el => { const g = $('.grid', el); if (g) stop = grid(g, recs, { small: true, tap: r => go('/record/' + r) }); }, leave: () => stop?.()
   };
 }
 let seed = null;
