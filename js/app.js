@@ -21,7 +21,7 @@ const R = [
   ['/', shelf.main], ['/search', shelf.searchScreen], ['/welcome', safe.welcome],
   ['/add', add.camera], ['/add/crop', add.crop], ['/add/read', add.readCode], ['/needs', add.needs], ['/add/find', add.find], ['/add/details', add.details], ['/add/stickers', add.stickers],
   ['/edit/:id', add.edit], ['/stickers/:id', add.recordStickers], ['/stickers/:id/:tid', add.recordStickers],
-  ['/moods', moods.main], ['/mood/:id', moods.edit],
+  ['/moods', moods.main], ['/mood/:id', moods.edit], ['/mood/:id/records', moods.records],
   ['/record/:id', record.main], ['/play/:id/:tid', record.play], ['/rescan/:id', add.rescan], ['/analyse/:id', analyse.main], ['/listen/:id/:tid', analyse.listen], ['/link/:id/:tid', record.link],
   ['/pair/:id/:tid', pairs.add], ['/crates', crates.main], ['/crate/:id', crates.crate], ['/crate/:id/fill', crates.fill], ['/crate/:id/ready', crates.ready], ['/crate/:id/order', crates.order],
   ['/more', safe.more], ['/backup', safe.backup], ['/restore', safe.restore], ['/health', safe.healthScreen], ['/shelves', safe.shelvesScreen], ['/split', safe.split], ['/pack/:id', safe.pack], ['/shelf/:id', safe.pickFor], ['/autofill', safe.autofill], ['/discogs', collection.main], ['/about', safe.about]
