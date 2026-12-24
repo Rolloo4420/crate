@@ -20,7 +20,7 @@ export function main() {
   const n = new Map(); for (const r of S.records.values()) for (const m of allMoods(r)) n.set(m, (n.get(m) || 0) + 1);
   const have = new Set(moods().map(m => norm(m.name))), ideas = IDEAS.filter(([x]) => !have.has(norm(x))).slice(0, 4);
   return {
-    html: `<main class="page" style="gap:14px">${head('Moods', false, ib('plus', 'New mood', 'data-go="/mood/new"'))}<div>${moods().map(m => `<button type="button" class="li" style="min-height:68px" data-go="/mood/${esc(m.id)}">${dot(m, 38)}<span class="grow b cut" style="font-size:18px">${esc(m.name)}</span><span class="mut">${plural(n.get(m.id) || 0, 'record')}</span><span class="mut">${ic('next', 18)}</span></button>`).join('') || '<p class="mut">No moods yet. Add one to start sorting.</p>'}</div>
+    html: `<main class="page" style="gap:14px">${head('Moods', false, ib('plus', 'New mood', 'data-go="/mood/new"'))}<div>${moods().map(m => `<button type="button" class="li" style="min-height:54px" data-go="/mood/${esc(m.id)}">${dot(m, 30)}<span class="grow b cut" style="font-size:14.5px">${esc(m.name)}</span><span class="mut" style="font-size:12.5px">${plural(n.get(m.id) || 0, 'record')}</span><span class="mut">${ic('next', 15)}</span></button>`).join('') || '<p class="mut">No moods yet. Add one to start sorting.</p>'}</div>
     ${ideas.length ? `<div class="card"><span class="b" style="font-size:16px">Ideas for more moods</span><div class="wrap">${ideas.map(([x, c]) => `<button type="button" class="chip" data-a="idea" data-v="${x}" data-c="${c}">${dot({ id: x, name: x, color: c }, 17)}<span>${x}</span></button>`).join('')}</div></div>` : ''}</main>${tabs('Moods')}`,
     acts: { idea: b => { seed = [b.dataset.v, b.dataset.c]; go('/mood/new'); } }
   };
