@@ -8,6 +8,8 @@ export const view = () => document.getElementById('app');
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+/* Crate's own messages are written for people; the browser's are not. */
+export const errorText = e => e?.message && (e.name === 'Error' || e.code && typeof e.code === 'string') ? e.message : 'That did not work. Try again.';
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => MAP[c]);
 export const fmt = n => Number(n || 0).toLocaleString('en-US');
 export const plural = (n, one, many = one + 's') => `${fmt(n)} ${n === 1 ? one : many}`;

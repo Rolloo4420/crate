@@ -18,9 +18,13 @@ export function fill(el) {
 }
 
 export function grid(box, recs, { tap, picked, match, small } = {}) {
-  const gap = 8, cols = box.clientWidth >= 700 ? 6 : 4, w = Math.floor((box.clientWidth - gap * (cols - 1)) / cols), rh = w + 5 + 16 + 14 + 13, live = new Map(), st = Math.round(w * .24 * (small ? .8 : 1)); // small: the shelf's stickers, tightly stacked
-  if (small) box.style.setProperty('--lap', Math.round(st * -.56) + 'px');
-  box.style.height = Math.ceil(recs.length / cols) * rh + 'px';
+  const gap = 8, live = new Map(); let wide, cols, w, rh, st;
+  const size = () => {
+    wide = box.clientWidth; cols = wide >= 700 ? 6 : 4; w = Math.floor((wide - gap * (cols - 1)) / cols); rh = w + 5 + 16 + 14 + 13; st = Math.round(w * .24 * (small ? .8 : 1)); // small: the shelf's stickers, tightly stacked
+    if (small) box.style.setProperty('--lap', Math.round(st * -.56) + 'px');
+    box.style.height = Math.ceil(recs.length / cols) * rh + 'px';
+  };
+  size();
   const cell = (r, i) => {
     const b = document.createElement('button'), bpm = bpmOf(r), on = picked?.(r.id); b.type = 'button'; b.className = 'cell'; b.dataset.r = r.id;
     b.style.cssText = `width:${w}px;transform:translate(${(i % cols) * (w + gap)}px,${Math.floor(i / cols) * rh}px)`;
@@ -38,5 +42,7 @@ export function grid(box, recs, { tap, picked, match, small } = {}) {
   let raf = 0; const on = () => raf ||= requestAnimationFrame(() => { raf = 0; paint(); });
   box.onclick = e => { const b = e.target.closest('.cell'); if (b) tap(b.dataset.r, id => { const i = recs.findIndex(r => r.id === id); if (live.has(i)) { live.get(i).remove(); live.delete(i); paint(); } }); };
   const sc = view(); sc.addEventListener('scroll', on, { passive: true }); paint();
-  return () => { sc.removeEventListener('scroll', on); cancelAnimationFrame(raf); };
+  /* a tablet that is turned, or a phone that is unfolded, gets covers in the new size */
+  const turn = () => { if (!box.clientWidth) return; if (box.clientWidth !== wide) { for (const el of live.values()) el.remove(); live.clear(); size(); } on(); }; addEventListener('resize', turn);
+  return () => { removeEventListener('resize', turn); sc.removeEventListener('scroll', on); cancelAnimationFrame(raf); };
 }

@@ -11,12 +11,15 @@ async function json(url, who, again = true) {
   if (who === 'Discogs') { sent.push(Date.now()); if (sent.length > 200) sent.shift(); }
   let r; if (PREVIEW) throw new LookupError('This look-around copy cannot search online. The real app can. Type the details for now.', 'net');
   try { r = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(15000) }); }
-  catch { throw new LookupError(navigator.onLine === false ? 'You are offline. Type the details, or try again later.' : who === 'Discogs' ? 'Discogs did not answer. Check your token in More, Autofill.' : `${who} did not answer. Try again, or type the details.`, 'net'); }
+  catch { throw new LookupError(navigator.onLine === false ? 'You are offline. Type the details, or try again later.' : who === 'Discogs' ? 'Discogs did not answer. Check your internet first, then your token in More, Autofill.' : `${who} did not answer. Try again, or type the details.`, 'net'); }
   if (r.status === 503 && again) { await new Promise(f => setTimeout(f, 1600)); return json(url, who, false); }
   if (r.status === 401 || r.status === 403) throw new LookupError('Discogs did not accept your token. Check it in More, Autofill.', 'token');
   if (r.status === 429 || r.status === 503) throw new LookupError(`${who} is busy. Wait a minute and try again.`, 'busy');
   if (!r.ok) throw new LookupError(`${who} could not answer that search.`, 'http', r.status);
-  return r.json();
+  /* hotel and café Wi-Fi often answers with a web page of its own, and lists can have holes in them */
+  let d; try { d = JSON.parse(await r.text(), (k, v) => Array.isArray(v) ? v.filter(x => x != null && !(x.constructor === Object && !Object.keys(x).length)) : v); } catch { }
+  if (!d || typeof d !== 'object') throw new LookupError(`${who} sent something Crate cannot read. If this Wi-Fi asks you to sign in, do that first, then try again.`, 'net');
+  return d;
 }
 const qs = o => new URLSearchParams(o).toString();
 export const source = () => S.set.discogs ? 'Discogs' : 'MusicBrainz';
@@ -56,7 +59,7 @@ async function findNow(q) {
 export const checkToken = token => json(`${DG}/database/search?${qs({ q: 'vinyl', per_page: 1, token })}`, 'Discogs');
 export const details = hit => remember(`d ${hit.src} ${hit.id}`, () => hit.src === 'discogs' ? discogsDetails(hit.id) : mbDetails(hit.id));
 
-const asHit = x => ({ src: 'discogs', id: x.id, name: x.title, sub: [x.year, x.country, (x.format || []).slice(0, 3).join(', ')].filter(Boolean).join(', '), cat: x.catno || '', label: (x.label || []).join(' '), vinyl: /vinyl/i.test((x.format || []).join()), thumb: x.thumb || '' });
+const asHit = x => ({ src: 'discogs', id: x.id, name: x.title || 'Untitled', sub: [x.year, x.country, (x.format || []).slice(0, 3).join(', ')].filter(Boolean).join(', '), cat: x.catno || '', label: (x.label || []).join(' '), vinyl: /vinyl/i.test((x.format || []).join()), thumb: x.thumb || '' });
 /* Everything Discogs has under these words, the way its own search box works. Only offered, never taken as sure. */
 export const findMore = q => remember(`m ${q}`, async () => unique(((await json(`${DG}/database/search?${qs({ type: 'release', per_page: 50, q: isCode(q) ? digits(q) : q.trim(), token: S.set.discogs })}`, 'Discogs')).results || []).map(asHit)).sort((a, b) => !!b.vinyl - !!a.vinyl));
 /* The same word, give or take one letter that was misread or mistyped. */

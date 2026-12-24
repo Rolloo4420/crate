@@ -18,7 +18,7 @@ const installed = () => PREVIEW || matchMedia('(display-mode: standalone)').matc
 let prompt = null; addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; });
 const tick = (t = '') => p => { const x = $('#prog'); if (x) x.innerHTML = `${bar(p * 100, 'var(--o)')}<span class="mut sm num">${t} ${Math.round(p * 100)}%</span>`; };
 const pick = multiple => new Promise(r => { const i = document.createElement('input'); i.type = 'file'; i.multiple = multiple; i.hidden = true; const end = x => { i.remove(); r(x); }; i.onchange = () => end([...i.files]); i.oncancel = () => end([]); document.body.append(i); i.click(); });
-let awake; const busy = async fn => { try { awake = await navigator.wakeLock?.request('screen').catch(() => null); return await fn(); } finally { awake?.release?.().catch(() => { }); awake = null; } };
+let awake; const busy = async fn => { try { awake = await navigator.wakeLock?.request('screen')?.catch(() => null); return await fn(); } finally { awake?.release?.()?.catch(() => { }); awake = null; } };
 
 /* ---- starting ---- */
 export function welcome() {
@@ -292,7 +292,7 @@ export async function boot() {
     if (f?.ok && !fresh) try { if (await saveToFolder()) { if (here() === '/backup' && !part) await keepPlace(render); return; } } catch (e) { console.error(e); } // could not write there: ask instead
     /* a reminder once a day, or sooner after a big session of adding records */
     if (fresh && un < 10 || Date.now() - (S.set.nag || 0) < (un < 10 ? day : 36e5)) return;
-    await setting({ nag: Date.now() }); toast(un ? `${plural(un, 'new record')} to back up` : 'New changes to back up', 'Back up', () => (S.set.lastBackup ? quick() : go('/backup')).catch(fail));
+    await setting({ nag: Date.now() }); toast(un ? `${plural(un, 'new record')} to back up` : 'New changes to back up', 'Back up', async () => { try { await (S.set.lastBackup ? quick() : go('/backup')); } catch (e) { fail(e); } });
   };
   const soon = ms => { clearTimeout(t); t = setTimeout(auto, ms); };
   addEventListener('crate-change', () => soon(10000)); document.addEventListener('visibilitychange', () => { if (!document.hidden) soon(2000); });

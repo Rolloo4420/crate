@@ -6,7 +6,7 @@ let worker = null, n = 0; const waiting = new Map();
 const ask = (img, side) => new Promise((ok, no) => {
   if (!worker) {
     worker = new Worker(new URL('./reader-worker.js', import.meta.url), { type: 'module' });
-    worker.onmessage = e => { const w = waiting.get(e.data.id); waiting.delete(e.data.id); w && (e.data.error ? w.no(new Error(e.data.error)) : w.ok(e.data.lines)); };
+    worker.onmessage = e => { const w = waiting.get(e.data.id); waiting.delete(e.data.id); w && (e.data.error ? w.no(Object.assign(new Error(e.data.error), { name: 'ReaderError' })) : w.ok(e.data.lines)); };
     worker.onerror = () => { for (const w of waiting.values()) w.no(new Error('reader')); waiting.clear(); worker.terminate(); worker = null; };
   }
   const id = ++n; waiting.set(id, { ok, no }); worker.postMessage({ id, img, side }, img ? [img] : []);

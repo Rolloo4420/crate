@@ -1,4 +1,4 @@
-import { $, $$, plural, here, view, esc, ic, dot, ib, btn, head, field, seg, li, toast, uid, ask, closeSheet, openSheet, sheetHead } from '../ui.js';
+import { errorText, $, $$, plural, here, view, esc, ic, dot, ib, btn, head, field, seg, li, toast, uid, ask, closeSheet, openSheet, sheetHead } from '../ui.js';
 import * as db from '../db.js';
 import { S, blank, newTrack, saveRecord, sides, sideOf, cleanBpm, moods, thumbBlob, photoBlob, norm, list, M, matchesOf } from '../store.js';
 import { makePhoto, loadImage, sharp } from '../photo.js';
@@ -199,7 +199,7 @@ function findScreen(isNew) {
     + (S.set.discogs && !more && findQ ? btn('Show more from Discogs', 'wide', 'ghost s') : '');
   const show = (h, foot = '') => { const r = $('#res'); if (!r) return; r.innerHTML = h + elsewhere(); $('#ft').innerHTML = (foot || '') + low(); };
   const low = () => canSkip(isNew) ? `<div class="row" style="gap:10px">${btn('Type it myself', 'type', 'ghost s')}${btn('Skip info', 'skip', 'ghost s')}</div>` : btn('Type it myself', 'type', 'ghost');
-  const pick = async i => { sel = i; if (hits[i]) picked = { q: findQ, id: hits[i].id }; info = null; const my = ++run, h = hits[i]; draw(); try { const d = await getDetails(h); if (my !== run) return; info = d; draw(); } catch (e) { if (my === run) show(`<p class="mut lg">${esc(e.message)}</p>${others()}`); } };
+  const pick = async i => { sel = i; if (hits[i]) picked = { q: findQ, id: hits[i].id }; info = null; const my = ++run, h = hits[i]; draw(); try { const d = await getDetails(h); if (my !== run) return; info = d; draw(); } catch (e) { if (my === run) show(`<p class="mut lg">${esc(errorText(e))}</p>${others()}`); } };
   const draw = () => { $('h1').textContent = 'Is this the one?'; show(`${cardHTML()}${info?.url && siteName(info.src) ? `<p class="mut xs">${info.src === 'discogs' ? 'Data provided by' : 'Release data from'} <a href="${esc(info.url)}" target="_blank" rel="noopener" style="color:inherit">${siteName(info.src)}</a></p>` : ''}${others()}`, info ? btn(isNew || todo ? 'Add this one' : 'Yes, fill it in', 'yes') : ''); };
   const elsewhere = () => `${S.set.discogs ? '' : `<div class="card"><span class="b lg">Turn on Discogs</span><span class="mut sm">It lists far more underground vinyl than the free search Crate uses now. It takes a free account and about two minutes.</span><button type="button" class="btn s" data-go="/autofill">Turn it on</button></div>`}
     <div class="lab">Look on</div><div class="row" style="gap:8px;flex-wrap:wrap">${Object.entries(LOOK).filter(([k]) => k !== 'discogs' || !S.set.discogs).map(([k, [n]]) => `<a class="chip" data-look="${k}" href="${LOOK[k][1]('')}" target="_blank" rel="noopener">${n}</a>`).join('')}</div>
@@ -208,7 +208,7 @@ function findScreen(isNew) {
     read: async () => {
       const t = $('#px').value.trim(), say = m => { const e = $('#pe'); if (e) e.textContent = m; }; if (!t) return say('Paste a link or a tracklist first.');
       const p = readPaste(t); let d = null;
-      if (p.link?.id) { say('Reading it...'); try { d = await fromLink(p.link); } catch (e) { if (!p.tracks.length) return say(e.message); } }
+      if (p.link?.id) { say('Reading it...'); try { d = await fromLink(p.link); } catch (e) { if (!p.tracks.length) return say(errorText(e)); } }
       const ask4 = !d && !p.tracks.length && (p.link?.cat || p.title);
       if (ask4) { say('Looking it up...'); const h = await lookup(ask4).catch(() => []); if (!$('#px')) return; if (h[0]?.sure) { await closeSheet(); $('#q').value = ask4; return goFind(); } }
       if (!$('#px')) return;
@@ -227,7 +227,7 @@ function findScreen(isNew) {
       say(`Read ${[...label.nums.slice(0, 1), ...label.words.slice(0, 3)].map(x => `<b>${esc(x)}</b>`).join(', ')}. Looking for records with these words…`); const r = await identify(label.lines); if (my !== run) return; hits = r; sel = -1; byWord = false;
       $('h1').textContent = r.length ? 'Is it one of these?' : 'Not found yet';
       show(r.length ? `${others()}${chips()}` : `<p class="mut lg">Crate read the label but found no record for it.</p>${chips()}${reader()}${others()}`);
-    } catch (e) { if (my === run) show(`${label?.nums ? chips() : ''}<p class="mut lg">${esc(e.message)}</p>`); }
+    } catch (e) { if (my === run) show(`${label?.nums ? chips() : ''}<p class="mut lg">${esc(errorText(e))}</p>`); }
   };
   /* Matches appear while someone types. The old ones fade and cannot be pressed until the new ones are there, so the wrong record is never added. */
   const intro = () => `<div class="row" style="gap:16px;align-items:flex-start">${D.pic || D.rec.photo ? myCover(112) : ''}<p class="mut grow">Type any words you can read on the record: the artist, a track, the label or the number. Matches appear as you type.</p></div>${reader()}`;
@@ -240,14 +240,14 @@ function findScreen(isNew) {
   const live = async () => {
     const box = $('#q'); if (!box) return; const t = box.value.trim(), my = ++run; if (t.length < 3) return;
     try { const r = await suggest(t); if (my !== run) return; hits = r; findQ = t; byWord = true; sel = -1; info = null; shown = Date.now(); $('h1').textContent = r.length ? 'Is it one of these?' : 'Not found yet'; show(r.length ? `${others()}${mine() ? chips() : ''}` : `<p class="mut lg">Nothing matches all of that yet. Try fewer words, or other ones from the label.</p>${mine() ? chips() : ''}${reader()}${others()}`); }
-    catch (e) { if (my === run) { hits = []; show(`<p class="mut lg">${esc(e.message)}</p>${reader()}`, btn('Try again', 'go')); } }
+    catch (e) { if (my === run) { hits = []; show(`<p class="mut lg">${esc(errorText(e))}</p>${reader()}`, btn('Try again', 'go')); } }
   };
   /* What was read from the label. Tapping words searches with them, so one that was misread can be left out. */
   const chips = () => { const all = [...label?.nums?.slice(0, 3) || [], ...label?.words || []].filter((x, i, a) => a.findIndex(y => norm(y) === norm(x)) === i), q = ` ${$('#q')?.value.trim() || ''} `; return all.length ? `<div class="lab">Read on the label</div><p class="mut sm" style="margin-top:-8px">Tap the ones that are right to search with them.</p><div class="row" style="gap:8px;flex-wrap:wrap">${all.map(n => `<button type="button" class="chip" data-a="num" data-v="${esc(n)}" aria-pressed="${q.includes(` ${n} `)}">${esc(n)}</button>`).join('')}</div>` : ''; };
   const goFind = async () => {
     const t = $('#q').value.trim(); if (!t) return; clearTimeout(timer); findQ = t; byWord = false; const my = ++run; hits = []; sel = -1; info = null; more = false; show('<div class="spin" style="margin-top:30px"></div>'); $('#q').blur();
     try { let r = await lookup(t); if (!r.length) r = await suggest(t).catch(() => []); if (my !== run) return; hits = r; const was = picked?.q === t ? r.findIndex(h => h.id === picked.id) : -1; if (was >= 0) return pick(was); if (r[0]?.sure) return pick(0); $('h1').textContent = r.length ? 'Is it one of these?' : 'Not found yet'; if (r.length) return show(`<p class="mut">Crate is not sure which one it is. Tap Add on yours.</p>${others()}`); show(`<div class="empty" style="padding:24px 0"><h2>No match found</h2><p class="mut">${S.set.discogs ? 'Try fewer words, or other ones from the label: the artist, a track, the label or the number.' : 'Try the artist and title, or one of the sites below.'}</p></div>${reader()}${others()}`); }
-    catch (e) { if (my === run) show(`<div class="empty" style="padding:24px 0"><p class="mut lg">${esc(e.message)}</p>${btn('Try again', 'go', 'ghost s', '', 'style="width:auto"')}</div>`); }
+    catch (e) { if (my === run) show(`<div class="empty" style="padding:24px 0"><p class="mut lg">${esc(errorText(e))}</p>${btn('Try again', 'go', 'ghost s', '', 'style="width:auto"')}</div>`); }
   };
   /* Fills the record in with what is on screen. The person has just pressed Add, so nothing more is asked. */
   const yes = async () => {
@@ -349,7 +349,7 @@ function rescanTrack(r, t, isNew) {
   });
   hunt(r.artist, t.title).then(x => {
     const el = $('#rs'); if (!el) return; hits = x.hits; const where = [x.rb && 'your rekordbox', x.web && 'GetSongBPM'].filter(Boolean).join(' and ');
-    el.innerHTML = hits.map((h, i) => li('check', [h.bpm && h.bpm + ' BPM', h.key && `${h.key}, ${esc(keyName(h.key))}`].filter(Boolean).join(' · '), `${sayFrom(h.from)}: ${esc(h.artist)}, ${esc(h.title)}`, `data-a="use" data-v="${i}"`, '<span class="b" style="color:var(--o)">Use</span>')).join('')
+    el.innerHTML = hits.map((h, i) => li('check', [h.bpm && esc(h.bpm) + ' BPM', h.key && `${esc(h.key)}, ${esc(keyName(h.key))}`].filter(Boolean).join(' · '), `${sayFrom(h.from)}: ${esc(h.artist)}, ${esc(h.title)}`, `data-a="use" data-v="${i}"`, '<span class="b" style="color:var(--o)">Use</span>')).join('')
       + (hits.some(h => h.from === 'web') ? '<p class="mut xs">BPM and key data from <a href="https://getsongbpm.com" target="_blank" rel="noopener" style="color:inherit">GetSongBPM</a></p>' : '')
       + (!hits.length && where && !x.error ? `<p>This track is not in ${where}. Listening is the surest way for vinyl.</p>` : '') + (x.error ? `<p class="warn">${esc(x.error)}</p>` : '')
       + (!x.web ? li('search', 'Look it up online', 'Connect GetSongBPM, free', 'data-a="setup"') : '');

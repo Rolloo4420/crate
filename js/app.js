@@ -1,4 +1,4 @@
-import { $, here, view, paintTabs, sheetState, dropSheet, closeSheet, toast, afterIntro, btn } from './ui.js';
+import { errorText, $, here, view, paintTabs, sheetState, dropSheet, closeSheet, toast, afterIntro, btn } from './ui.js';
 import { watchFit, refit } from './screenfit.js';
 import * as store from './store.js';
 import * as db from './db.js';
@@ -81,7 +81,7 @@ watchFit();
 document.addEventListener('dblclick', e => e.preventDefault(), { passive: false }); // some iPhones zoom on a double tap even when the style says not to
 export function fail(x) {
   console.error(x);
-  toast(x?.name === 'QuotaExceededError' ? 'This phone is out of space for Crate. Nothing was lost. Free some space or pack away a shelf.' : x?.message || 'That did not work.');
+  toast(x?.name === 'QuotaExceededError' ? 'This phone is out of space for Crate. Nothing was lost. Free some space or pack away a shelf.' : errorText(x));
 }
 
 (async () => {
