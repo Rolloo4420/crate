@@ -63,7 +63,7 @@ export function toast(msg, action, fn, small) { afterIntro(() => showToast(msg, 
 function showToast(msg, action, fn, small) {
   const el = $('#toast'); el.classList.toggle('mini', !!small); el.innerHTML = `<span>${esc(msg)}</span>${action ? `<button type="button">${esc(action)}</button>` : ''}`;
   if (action) $('button', el).onclick = () => { el.classList.remove('on'); fn(); };
-  el.classList.add('on'); clearTimeout(tt); stay = small ? 3000 : action ? 20000 : 3200; tt = setTimeout(hide, stay); swipe(el);
+  el.classList.add('on'); clearTimeout(tt); stay = small ? 3000 : action ? 8000 : 3200; tt = setTimeout(hide, stay); swipe(el);
 }
 let stay = 0; const hide = () => $('#toast').classList.remove('on');
 /* A message follows the finger and goes away when it is swiped up or to either side. A tap on it closes it too. */

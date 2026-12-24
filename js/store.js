@@ -42,7 +42,8 @@ export async function start() {
 /* records */
 export const blank = () => ({ id: uid(), title: '', artist: '', label: '', cat: '', year: '', genre: '', barcode: '', moods: [], tracks: ['A1', 'A2', 'B1', 'B2'].map(newTrack), added: Date.now(), updated: 0 });
 export const newTrack = pos => ({ id: uid(), pos, title: '', bpm: null, moods: [] });
-export const sideOf = pos => (/^[a-z]+/i.exec(pos || '') || [''])[0].toUpperCase();
+/* A, B, AA2, C10. Some labels number their tracks like v9881 instead: that says nothing about the side. */
+export const sideOf = pos => (/^([a-z]{1,2})(?:\d{0,2}[a-z]?)$/i.exec(String(pos || '').trim().replace(/[\s.\-]/g, '')) || ['', ''])[1].toUpperCase();
 export function sides(rec) { const m = new Map(); for (const t of rec.tracks) { const k = sideOf(t.pos); m.has(k) || m.set(k, []); m.get(k).push(t); } return [...m]; }
 export const bpmOf = r => r.tracks.find(t => t.bpm)?.bpm || null;
 export const cleanBpm = v => { const x = parseFloat(String(v).replace(',', '.')); return x >= 40 && x <= 300 ? Math.round(x * 10) / 10 : null; };

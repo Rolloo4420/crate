@@ -12,6 +12,7 @@ import { go, back, render, fail } from '../app.js';
 import { pairSheet } from './pairs.js';
 import { keyName } from '../listen.js';
 import { FROM, source, withValues, hunt } from '../tempo.js';
+import { SKIP } from '../config.js';
 import { tapSheet } from './tapping.js';
 
 /* The record being added or edited. New ones survive the app being closed halfway. */
@@ -34,7 +35,7 @@ export function camera() {
   const html = `<main class="cam"><div class="row" style="padding:8px 18px 14px">${ib('x', 'Close', 'data-back')}<h1 class="grow" style="font-size:21px">${forEdit ? 'New photo' : stack ? 'Photograph a stack' : 'Add a record'}</h1><span id="fl" hidden>${ib('flash', 'Light', 'data-a="flash"')}</span></div>
   <div class="view"><video playsinline muted autoplay></video><div class="guide ${mode}"><i></i><i></i><i></i><i></i></div><div id="no" class="empty" hidden style="position:absolute;inset:0;justify-content:center;background:#17151a"></div></div>
   <div style="padding:18px 18px var(--bot);display:flex;flex-direction:column;gap:16px;align-items:center"><p id="tip" class="center" aria-live="polite">${tipNow()}</p>${forEdit || stack ? '' : `<p id="once" class="center mut sm" style="margin-top:-10px" hidden>The first time downloads about 17 MB</p><div class="seg" id="md" style="width:100%">${modes()}</div>`}
-  <div class="row" style="gap:44px"><button type="button" class="sq" aria-label="Choose from photos" data-a="pick">${ic('photo')}</button><button type="button" class="shut" aria-label="Take photo" data-a="shoot" disabled></button><span id="st" style="width:52px;flex:none">${forEdit ? '' : corner()}</span></div>
+  <div class="row" style="gap:44px"><button type="button" class="sq" aria-label="Choose from photos" data-a="pick">${ic('photo')}</button><button type="button" class="shut" aria-label="Take photo" data-a="shoot" disabled></button><span id="st" style="width:52px;flex:none">${forEdit || !SKIP ? '' : corner()}</span></div>
   ${forEdit ? '' : stack ? `<div id="pf" style="width:100%">${pileFoot()}</div>` : `<div class="row" style="gap:10px;width:100%">${btn('Search instead', 'find', 'ghost', '', 'style="font-size:15px"')}${btn('Type it myself', 'type', 'ghost', '', 'style="font-size:15px"')}</div>`}</div>
   <input type="file" accept="image/*" id="file" ${stack ? 'multiple' : ''} hidden></main>`;
   /* the guide square, in the video's own pixels */
@@ -108,7 +109,7 @@ function pileSheet(changed) {
   draw();
 }
 /* From any page of adding a record: keep the photo now, fill in the rest another time. */
-const canSkip = isNew => isNew && !!D.pic;
+const canSkip = isNew => SKIP && isNew && !!D.pic;
 function skipSheet() {
   openSheet(`${sheetHead('Skip the info')}<p class="mut" style="margin-top:-8px">You can fill it in later from Needs info on your shelf.</p><div>${li('shelf', 'Save this one', 'Then go to your shelf', 'data-a="one"')}${li('photo', 'Keep photographing', 'This is the first of a stack. All are saved when you finish.', 'data-a="more"')}</div>`, {
     one: async () => { await closeSheet(); await saveRecord({ ...D.rec, todo: true }, D.pic); await drop(); await go('/', true); view().scrollTop = 0; toast('Saved without info'); },
@@ -273,7 +274,7 @@ function findScreen(isNew) {
 const twinOf = r => list('records').find(x => x.id !== r.id && ((r.barcode && x.barcode === r.barcode) || (norm(x.title) && norm(x.title) === norm(r.title) && norm(x.artist) === norm(r.artist))));
 const nextPos = (rec, side) => side + (Math.max(0, ...rec.tracks.filter(t => sideOf(t.pos) === side).map(t => parseInt(t.pos.slice(side.length), 10) || 1)) + 1);
 function detailsScreen(isNew) {
-  const r = D.rec, sideHTML = ([k, ts], i) => `<div class="row"><h2 class="grow">${k ? 'Side ' + esc(k) : 'Tracks'}</h2>${i === 0 ? '<span class="mut sm center" style="width:70px">BPM</span>' : ''}</div>${ts.map(t => `<div class="row" style="gap:8px" data-t="${esc(t.id)}"><input class="in" data-f="pos" aria-label="Position" value="${esc(t.pos)}" maxlength="6" style="width:50px;padding:0 4px;text-align:center;border-color:transparent;color:var(--mut)" autocapitalize="characters"><input class="in grow" data-f="title" aria-label="${esc(t.pos)} title" placeholder="Track name" value="${esc(t.title)}" autocomplete="off"><input class="in bpm num" data-f="bpm" aria-label="${esc(t.pos)} BPM" inputmode="decimal" placeholder="BPM" value="${t.bpm || ''}"></div>`).join('')}<button type="button" class="link sm" style="margin:-8px 0" data-a="track" data-v="${esc(k)}">${ic('plus', 18)}Add a track${k ? ' to side ' + esc(k) : ''}</button>`;
+  const r = D.rec, wide = 50 + 9 * Math.max(0, Math.min(8, Math.max(0, ...D.rec.tracks.map(t => t.pos.length))) - 3), sideHTML = ([k, ts], i) => `<div class="row"><h2 class="grow">${k ? 'Side ' + esc(k) : 'Tracks'}</h2>${i === 0 ? '<span class="mut sm center" style="width:70px">BPM</span>' : ''}</div>${ts.map(t => `<div class="row" style="gap:8px" data-t="${esc(t.id)}"><input class="in" data-f="pos" aria-label="Position" value="${esc(t.pos)}" maxlength="12" style="width:${wide}px;padding:0 4px;text-align:center;border-color:transparent;color:var(--mut)" autocapitalize="characters"><input class="in grow" data-f="title" aria-label="${esc(t.pos)} title" placeholder="Track name" value="${esc(t.title)}" autocomplete="off"><input class="in bpm num" data-f="bpm" aria-label="${esc(t.pos)} BPM" inputmode="decimal" placeholder="BPM" value="${t.bpm || ''}"></div>`).join('')}<button type="button" class="link sm" style="margin:-8px 0" data-a="track" data-v="${esc(k)}">${ic('plus', 18)}Add a track${k ? ' to side ' + esc(k) : ''}</button>`;
   const more = r.label || r.cat || r.year || r.genre || r.barcode;
   const read1 = el => { $$('[data-t]', el).forEach(x => { const t = r.tracks.find(y => y.id === x.dataset.t); if (!t) return; t.pos = $('[data-f=pos]', x).value.trim().toUpperCase(); t.title = $('[data-f=title]', x).value; const b = cleanBpm($('[data-f=bpm]', x).value); if (b !== t.bpm) { const x = withValues(t, { bpm: b }, 'typed'); delete t.at; Object.assign(t, x); }; }); for (const k of ['title', 'artist', 'label', 'cat', 'year', 'genre', 'barcode']) r[k] = $('#' + k, el).value.trim(); };
   const app = () => $('#app'); let t;
