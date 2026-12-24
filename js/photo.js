@@ -14,6 +14,11 @@ export function draw(src, box, size) {
   const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.fillStyle = '#17161a'; g.fillRect(0, 0, size, size);
   g.drawImage(src, box.x, box.y, box.s, box.s, 0, 0, size, size); return c;
 }
+/* The whole picture, large enough to read small print from later. */
+export async function sharp(src, most = 2400) {
+  const w = src.videoWidth || src.naturalWidth || src.width, h = src.videoHeight || src.naturalHeight || src.height, m = Math.min(1, most / Math.max(w, h)), c = document.createElement('canvas');
+  c.width = Math.round(w * m); c.height = Math.round(h * m); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, c.width, c.height); return toBlob(c, .86);
+}
 export async function sha(blob) {
   const h = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
   return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('');

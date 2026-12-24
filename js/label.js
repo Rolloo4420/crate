@@ -1,5 +1,5 @@
 /* From a photo of the label in the middle of a record to the record itself. */
-import { find } from './lookup.js';
+import { find, suggest, near } from './lookup.js';
 import { norm } from './store.js';
 
 let worker = null, n = 0; const waiting = new Map();
@@ -33,26 +33,34 @@ export function numbers(lines) {
   }
   return [...out.values()].sort((a, b) => b.p - a.p).map(x => x.s).slice(0, 6);
 }
-/* The biggest words are mostly the artist, the title and the label's own name. */
-export const bigWords = lines => [...lines].filter(l => /\p{L}{3}/u.test(l.text) && !NOT.test(l.text) && l.text.length < 40).sort((a, b) => b.h - a.h).slice(0, 3).map(l => l.text);
+/* Printed on most labels, so it says nothing about which record this is. */
+const COMMON = /^(the|and|all|for|with|from|records?|recordings?|music|made|side|rights?|reserved|copyright|unauthori[sz]ed|copying|public|performance|broadcasting|hiring|lending|producer|works?|manufacturer|owner|recorded|produced|produ[ck]tion|written|composed|published|publishing|publisher|distributed|distribution|mastered|mixed|by|ltd|limited|gema|bmi|ascap|mcps|sabam|stemra|biem|sacem|stereo|mono|rpm|vinyl|original|germany|britain|sold|subject|resale|price|conditions?|lists?|manufactured|trade ?mark|registered|regd|england|france|holland|italy|usa|time)$/;
+/* The words that can tell records apart, the biggest print first: mostly the artist, the title, the tracks and the label's own name. */
+export const bigWords = lines => { const seen = new Set(); return lines.filter(l => l.text.length < 48 && l.score > .5).flatMap(l => {
+  const t = l.text.replace(/^\s*(?:[A-D]\d\s*[.:)\-]?|[A-D\d]\s*[.:)\-])\s*(?=\p{L})/iu, '').replace(/\(?\d{1,2}[:.'’]\d\d\)?|\b\d\d\s?[⅓½]?\s?r\.?p\.?m\b\.?/gi, ' ').replace(/(\p{Ll}{2})(\p{Lu}\p{Ll}{2})/gu, '$1 $2'), w = t.split(/\s+/).filter(x => /\p{L}{2}/u.test(x) && !COMMON.test(bare(x)));
+  return w.some(x => bare(x).length > 2) && !/www|\.com|@|\btel\b|\bfax\b/i.test(t) ? [{ text: w.join(' ').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N})]+$/gu, ''), h: l.h }] : [];
+}).sort((a, b) => b.h - a.h).filter(x => { const k = bare(x.text); return k.length > 2 && !seen.has(k) && seen.add(k); }).slice(0, 8).map(x => x.text); };
 
-const near = (a, b) => { if (a === b) return true; if (a.length < 5 || Math.abs(a.length - b.length) > 1) return false; let i = 0, j = 0, bad = 0; while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; } else { if (++bad > 1) return false; if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; } } } return bad + (a.length - i) + (b.length - j) <= 1; };
 /* How much of a record's artist and title is really printed on this label, from 0 to 1. */
 export function agrees(hit, lines) {
   const seen = lines.flatMap(l => norm(l.text).split(/[^\p{L}\p{N}]+/u)), all = lines.map(l => bare(l.text)).join(' ');
   const w = [...new Set(norm(hit.name).split(/[^\p{L}\p{N}]+/u))].filter(x => x.length > 2 && !/^(the|and|feat|various|artists|untitled|vol|remixes|remix)$/.test(x));
   return w.length ? w.filter(x => seen.some(s => near(x, s)) || x.length > 3 && all.includes(x)).length / w.length : 0;
 }
-/* Tries the numbers one by one until a record's own name is on the label too. */
+/* One letter of a number is easily misread: UR-O49 or UR-04 for UR-049. */
+const almost = (a, b) => { a = bare(a); b = bare(b); return a.length > 4 && near(a, b); };
+/* Uses everything that was read: the numbers, and the words alone and together. The records that share most with the label come first. */
 export async function identify(lines) {
-  const tries = numbers(lines).slice(0, 4), big = bigWords(lines), got = new Map(); let failed = null;
-  if (big.length) tries.push(big.slice(0, 2).join(' '));
-  for (const q of tries) {
-    let hits = []; try { hits = await find(q); } catch (e) { failed = e; if (e.code === 'token') break; continue; }
-    for (const h of hits) { const k = h.src + h.id, fit = agrees(h, lines), same = String(h.cat || '').split(',').some(c => bare(c) && bare(c) === bare(q)); if (!got.has(k)) got.set(k, { ...h, q, fit, same, sure: same && fit >= .5 || fit >= .8 }); }
-    if ([...got.values()].some(h => h.same && h.fit >= .5)) break;
-  }
-  const hits = [...got.values()].filter(h => h.same || h.fit >= .3).sort((a, b) => (b.same + b.fit * 2) - (a.same + a.fit * 2) || !!b.vinyl - !!a.vinyl).slice(0, 20);
-  if (!hits.length && failed) throw failed;
+  const nums = numbers(lines).slice(0, 2), big = bigWords(lines), got = new Map(); let failed = null, ok = false;
+  const add = hits => { for (const h of hits) { const k = h.src + h.id; if (got.has(k)) continue; const cats = String(h.cat || '').split(',').filter(c => bare(c)), same = nums.some(n => cats.some(c => bare(c) === bare(n))), close = !same && nums.some(n => cats.some(c => almost(c, n))), fit = agrees(h, lines), mark = h.label && bare(h.label).length > 2 && agrees({ name: h.label }, lines) >= .5; got.set(k, { ...h, same, fit, mark, points: fit * 3 + (same ? 2 : close ? 1.2 : 0) + (mark ? .8 : 0) }); } };
+  const tryAll = async (qs, how) => { const r = await Promise.allSettled(qs.map(how)); for (const x of r) if (x.status === 'fulfilled') { ok = true; add(x.value); } else failed = x.reason; };
+  const quick = q => suggest(q, true), good = () => [...got.values()].some(h => h.fit >= .6 && (h.same || h.mark));
+  await tryAll(nums, find); if (failed?.code === 'token') throw failed;
+  if (!good() && big.length) await tryAll([...new Set([big.slice(0, 2).join(' '), big[0], big[1], [big[0], big[2]].filter(Boolean).join(' ')].filter(Boolean))], quick);
+  if (!good() && big.length > 2) await tryAll(big.slice(2, 5), quick);
+  if (![...got.values()].some(h => h.points >= 1.5 || h.same)) await tryAll(big.slice(0, 2), suggest); // the slow way: one word of each may be misread
+  const hits = [...got.values()].filter(h => h.points >= 1.5 || h.same).sort((a, b) => b.points - a.points || !!b.vinyl - !!a.vinyl).slice(0, 12);
+  if (hits[0] && hits[0].fit >= .5 && hits[0].points >= 2.5 && !(hits[1]?.points === hits[0].points && bare(hits[1].name) !== bare(hits[0].name))) hits[0].best = true;
+  if (!hits.length && failed && !ok) throw failed;
   return hits;
 }

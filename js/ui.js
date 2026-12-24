@@ -58,11 +58,29 @@ export function paintTabs(on) {
 let tt;
 /* runs once the opening film is over, or now if it is not playing */
 export const afterIntro = f => document.getElementById('intro') ? addEventListener('crate-intro-end', () => f(), { once: true }) : f();
-export function toast(msg, action, fn) { afterIntro(() => showToast(msg, action, fn)); }
-function showToast(msg, action, fn) {
-  const el = $('#toast'); el.innerHTML = `<span>${esc(msg)}</span>${action ? `<button type="button">${esc(action)}</button>` : ''}`;
+/* small: a short message that takes little room and goes after 3 seconds, also when it has a button */
+export function toast(msg, action, fn, small) { afterIntro(() => showToast(msg, action, fn, small)); }
+function showToast(msg, action, fn, small) {
+  const el = $('#toast'); el.classList.toggle('mini', !!small); el.innerHTML = `<span>${esc(msg)}</span>${action ? `<button type="button">${esc(action)}</button>` : ''}`;
   if (action) $('button', el).onclick = () => { el.classList.remove('on'); fn(); };
-  el.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('on'), action ? 20000 : 3200);
+  el.classList.add('on'); clearTimeout(tt); stay = small ? 3000 : action ? 20000 : 3200; tt = setTimeout(hide, stay); swipe(el);
+}
+let stay = 0; const hide = () => $('#toast').classList.remove('on');
+/* A message follows the finger and goes away when it is swiped up or to either side. A tap on it closes it too. */
+function swipe(el) {
+  el.style.transform = el.style.opacity = ''; el.classList.remove('held'); if (el.onpointerdown) return; let from = null, moved = false;
+  const at = e => { const x = e.clientX - from.x, y = e.clientY - from.y, side = Math.abs(x) > Math.abs(y); return side ? [x, 0] : [0, y > 0 ? y / 5 : y]; }; // it hardly gives when pulled down
+  el.onpointerdown = e => { from = { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId }; moved = false; clearTimeout(tt); };
+  el.onpointermove = e => {
+    if (!from || e.pointerId !== from.id) return; const [x, y] = at(e); if (!moved && Math.hypot(x, y) < 6) return;
+    if (!moved) { moved = true; el.classList.add('held'); el.setPointerCapture(e.pointerId); } el.style.transform = `translate(calc(-50% + ${x}px), ${y}px)`; el.style.opacity = 1 - Math.min(.7, Math.hypot(x, y) / 260);
+  };
+  el.onpointerup = el.onpointercancel = e => {
+    if (!from || e.pointerId !== from.id) return; const [x, y] = at(e), d = Math.max(Math.abs(x), -y), fast = d / Math.max(1, e.timeStamp - from.t) > .4; from = null; el.classList.remove('held');
+    if (e.type === 'pointerup' && moved && (d > 45 || d > 14 && fast)) { el.style.transform = x ? `translate(calc(-50% + ${Math.sign(x) * innerWidth}px), 0)` : 'translate(-50%, -140px)'; el.style.opacity = 0; return hide(); }
+    el.style.transform = el.style.opacity = ''; tt = setTimeout(hide, Math.min(stay, 3000));
+  };
+  el.addEventListener('click', e => { if (moved) { e.preventDefault(); e.stopPropagation(); } else if (!e.target.closest('button')) hide(); }, true);
 }
 
 /* bottom sheet, tied to the phone's back button */

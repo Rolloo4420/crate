@@ -24,7 +24,7 @@ export function grid(box, recs, { tap, picked, match } = {}) {
     const b = document.createElement('button'), bpm = bpmOf(r), on = picked?.(r.id); b.type = 'button'; b.className = 'cell'; b.dataset.r = r.id;
     b.style.cssText = `width:${w}px;transform:translate(${(i % cols) * (w + gap)}px,${Math.floor(i / cols) * rh}px)`;
     if (picked) b.setAttribute('aria-pressed', !!on);
-    b.innerHTML = `<div class="cw">${cover(r)}${stickers(r.moods, Math.round(w * .24), 3)}${bpm ? `<span class="tag num">${Math.round(bpm)}</span>` : ''}${on ? `<span class="tick">${ic('check', 18)}</span>` : match?.(r.id) ? `<span class="mixes" role="img" aria-label="Mixes well with a record in the crate">${ic('pair', 16)}</span>` : ''}</div><div class="t cut">${esc(r.title || 'Untitled')}</div><div class="a cut">${esc(r.artist) || '&nbsp;'}</div>`;
+    b.innerHTML = `<div class="cw">${cover(r)}${stickers(r.moods, Math.round(w * .24), 3)}${bpm ? `<span class="tag num">${Math.round(bpm)}</span>` : ''}${on ? `<span class="tick">${ic('check', 18)}</span>` : match?.(r.id) ? `<span class="mixes" role="img" aria-label="Mixes well with a record in the crate">${ic('pair', 16)}</span>` : ''}</div><div class="t cut ${r.todo ? 'todo' : ''}">${esc(r.title || (r.todo ? 'Needs info' : 'Untitled'))}</div><div class="a cut">${esc(r.artist) || '&nbsp;'}</div>`;
     return b;
   };
   const paint = () => {

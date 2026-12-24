@@ -1,6 +1,6 @@
 /* Brings in a whole Discogs collection. The list comes first, 100 records at a time; each record's tracks need a question of their own,
    so those follow slowly while Crate is open. Every record keeps the number Discogs gave that copy, so running it again never adds it twice. */
-import { S, list, norm, blank, newTrack, addMany, putRecords, setting } from './store.js';
+import { S, list, norm, blank, newTrack, addMany, putRecords, inTurn, setting } from './store.js';
 import { details, whoAmI, collectionPage } from './lookup.js';
 import { PREVIEW } from './config.js';
 import { uid } from './ui.js';
@@ -74,7 +74,7 @@ function filled(id, d) {
   if (d) { if (!x.tracks.length) x.tracks = d.tracks.map(t => ({ ...newTrack(t.pos), id: uid(), title: t.title })); if (!x.videos?.length) x.videos = d.videos; for (const k of ['label', 'cat', 'year', 'genre', 'format']) x[k] ||= d[k]; }
   return x;
 }
-async function flush() { const rs = [...got].map(([id, d]) => filled(id, d)).filter(Boolean); got.clear(); if (rs.length) { await putRecords(rs); tell(); } }
+const flush = () => inTurn(async () => { const rs = [...got].map(([id, d]) => filled(id, d)).filter(Boolean); got.clear(); if (rs.length) { await putRecords(rs); tell(); } });
 const ask = r => details({ src: 'discogs', id: r.ref.id });
 export async function drip() {
   if (dripping || job.on || PREVIEW) return; dripping = true;

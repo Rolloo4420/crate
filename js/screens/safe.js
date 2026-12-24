@@ -281,6 +281,7 @@ export async function boot() {
   let t, asked = 0; const day = 864e5, due = () => real().length > 0 && (unsaved().length || S.set.meta > (S.set.metaBk || 0));
   const auto = async () => {
     if (document.hidden || PREVIEW || !due()) return;
+    if (/^\/(add|rescan)/.test(here())) return soon(30000); // not over the search box
     if (S.set.drive && drive.available()) {
       if (drive.running()) return; if (drive.signedIn()) return drive.backup().catch(e => { if (!e.signin) fail(e); });
       if (Date.now() - asked < 36e5) return; asked = Date.now(); drive.warm(); return toast('New changes to back up', 'Back up', () => driveNow().catch(fail));

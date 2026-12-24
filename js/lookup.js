@@ -4,7 +4,11 @@ import { PREVIEW } from './config.js';
 
 const DG = 'https://api.discogs.com', MB = 'https://musicbrainz.org/ws/2';
 export class LookupError extends Error { constructor(m, code, status) { super(m); this.code = code; this.status = status; } }
+const sent = []; // when Discogs was asked; it allows 60 questions a minute
+/* Searching while someone types may not use up the questions that Find and Add need. */
+export const busy = () => { while (sent.length && Date.now() - sent[0] > 60000) sent.shift(); return sent.length > 40; };
 async function json(url, who, again = true) {
+  if (who === 'Discogs') { sent.push(Date.now()); if (sent.length > 200) sent.shift(); }
   let r; if (PREVIEW) throw new LookupError('This look-around copy cannot search online. The real app can. Type the details for now.', 'net');
   try { r = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(15000) }); }
   catch { throw new LookupError(navigator.onLine === false ? 'You are offline. Type the details, or try again later.' : who === 'Discogs' ? 'Discogs did not answer. Check your token in More, Autofill.' : `${who} did not answer. Try again, or type the details.`, 'net'); }
@@ -28,8 +32,8 @@ const asTyped = (q, h) => String(h.cat || '').split(',').some(c => norm(c).trim(
 export const isSure = (q, h) => sameCat(q, h) || (w => !!w.length && w.every(x => norm(`${h.name} ${h.cat} ${h.label || ''}`).includes(x)))(norm(q).split(/[^\p{L}\p{N}]+/u).filter(Boolean));
 /* Part of a number or name fits many records. One is only taken without asking when the whole number or name is there and points to a single title. */
 const certain = (q, hits) => {
-  if (isCode(q)) return () => true;
   const one = f => { const got = hits.filter(f); return new Set(got.map(h => key(h.name))).size === 1 && f; };
+  if (isCode(q)) return one(() => true) || (() => false);
   const whole = /\p{L}/u.test(q) && /\d/.test(q) && key(q).length > 3, words = norm(q).split(/[^\p{L}\p{N}]+/u).filter(Boolean).length > 1;
   return whole && one(h => sameCat(q, h)) || one(h => key(h.name) === key(q)) || words && !hits.some(h => sameCat(q, h)) && one(h => isSure(q, h)) || (() => false);
 };
@@ -52,6 +56,31 @@ async function findNow(q) {
 export const checkToken = token => json(`${DG}/database/search?${qs({ q: 'vinyl', per_page: 1, token })}`, 'Discogs');
 export const details = hit => remember(`d ${hit.src} ${hit.id}`, () => hit.src === 'discogs' ? discogsDetails(hit.id) : mbDetails(hit.id));
 
+const asHit = x => ({ src: 'discogs', id: x.id, name: x.title, sub: [x.year, x.country, (x.format || []).slice(0, 3).join(', ')].filter(Boolean).join(', '), cat: x.catno || '', label: (x.label || []).join(' '), vinyl: /vinyl/i.test((x.format || []).join()), thumb: x.thumb || '' });
+/* Everything Discogs has under these words, the way its own search box works. Only offered, never taken as sure. */
+export const findMore = q => remember(`m ${q}`, async () => unique(((await json(`${DG}/database/search?${qs({ type: 'release', per_page: 50, q: isCode(q) ? digits(q) : q.trim(), token: S.set.discogs })}`, 'Discogs')).results || []).map(asHit)).sort((a, b) => !!b.vinyl - !!a.vinyl));
+/* The same word, give or take one letter that was misread or mistyped. */
+export const near = (a, b) => { if (a === b) return true; if (a.length < 5 || Math.abs(a.length - b.length) > 1) return false; let i = 0, j = 0, bad = 0; while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; } else { if (++bad > 1) return false; if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; } } } return bad + (a.length - i) + (b.length - j) <= 1; };
+const wordsOf = s => [...new Set(norm(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean))];
+/* Any words from a record: artist, track, label or number, in any order, the last one perhaps half typed. Only offered, never taken as sure. */
+export const suggest = (q, quick) => remember(`s ${!!S.set.discogs} ${!!quick} ${norm(q).trim()}`, () => S.set.discogs ? byWords(q, quick) : anyMB(q));
+async function byWords(q, quick) {
+  const w = wordsOf(q), go = async o => ((await json(`${DG}/database/search?${qs({ type: 'release', per_page: 25, ...o, token: S.set.discogs })}`, 'Discogs')).results || []).map(asHit);
+  const share = h => { const have = wordsOf(`${h.name} ${h.cat} ${h.label}`), all = key(`${h.name} ${h.cat} ${h.label}`); return w.filter(x => have.some(y => y.startsWith(x) || near(x, y)) || x.length > 3 && all.includes(x)).length / w.length; };
+  const plain = q.replace(/\s[-–—]\s/g, ' ').trim(), scored = (hs, track) => hs.map(h => ({ ...h, fits: Math.max(share(h), track ? .7 : 0) }));
+  const [a, b] = await Promise.all([go({ q: plain }), looksCat(q) ? go({ catno: plain }) : go({ track: plain })]);
+  let all = [...scored(a), ...scored(b, !looksCat(q))];
+  if (!all.length && w.length > 1 && !quick) { // one word may be half typed or misread: leave each out in turn
+    const without = [w.length - 1, ...w.map((x, i) => i).slice(0, -1).sort((i, j) => w[i].length - w[j].length)].slice(0, 4);
+    all = (await Promise.all(without.map(i => go({ q: w.filter((x, k) => k !== i).join(' ') })))).flatMap(x => scored(x)).filter(h => h.fits >= .5);
+  }
+  return unique(all.sort((x, y) => y.fits - x.fits)).sort((x, y) => (y.fits - x.fits) || (!!y.vinyl - !!x.vinyl)).slice(0, 25);
+}
+/* One question only, because MusicBrainz allows one a second. */
+async function anyMB(q) {
+  const w = q.split(/\s+/).map(lucene).filter(Boolean), one = (x, i) => { const y = i === w.length - 1 && !/\\/.test(x) ? [x, x + '*'] : [x]; return `(${y.map(v => `release:${v} OR artist:${v} OR label:${v} OR catno:${v}`).join(' OR ')})`; };
+  return asMB((await json(`${MB}/release/?${qs({ query: w.map(one).join(' AND '), fmt: 'json', limit: 20 })}`, 'MusicBrainz')).releases || []);
+}
 async function findDiscogs(q) {
   const base = { type: 'release', per_page: 15, token: S.set.discogs };
   const go = async o => (await json(`${DG}/database/search?${qs({ ...base, ...o })}`, 'Discogs')).results || [];
@@ -61,7 +90,7 @@ async function findDiscogs(q) {
   const steps = isCode(q) ? [[{ barcode: digits(q) }]] : [typed ? [typed] : [], forms, [{ q: plain, format: 'Vinyl' }], [{ q: plain }, name ? { artist: by, track: name } : { track: plain }]].filter(x => x.length);
   let all = [];
   for (const step of steps) {
-    all = all.concat((await Promise.all(step.map(go))).flat().map(x => ({ src: 'discogs', id: x.id, name: x.title, sub: [x.year, x.country, (x.format || []).slice(0, 3).join(', ')].filter(Boolean).join(', '), cat: x.catno || '', label: (x.label || []).join(' '), vinyl: /vinyl/i.test((x.format || []).join()), thumb: x.thumb || '' })));
+    all = all.concat((await Promise.all(step.map(go))).flat().map(asHit));
     if (all.some(h => step[0].catno ? sameCat(q, h) : isSure(q, h))) break;
   }
   return all;
@@ -104,14 +133,14 @@ async function findMB(q) {
   for (const [i, t] of tries.entries()) {
     if (i) await new Promise(r => setTimeout(r, 1100)); // MusicBrainz allows one request a second
     const r = await go(t); if (!r.length) continue;
-    const vinyl = x => /vinyl/i.test((x.media || []).map(m => m.format).join());
-    return r.map(x => ({
-      src: 'mb', id: x.id, name: `${credit(x['artist-credit'])} - ${x.title}`, cat: (x['label-info'] || []).map(l => l['catalog-number']).filter(Boolean).join(', '), label: (x['label-info'] || []).map(l => l.label?.name || '').join(' '), vinyl: vinyl(x), thumb: '',
-      sub: [x.date?.slice(0, 4), x.country, x.media?.[0]?.format].filter(Boolean).join(', ')
-    }));
+    return asMB(r);
   }
   return [];
 }
+const asMB = r => r.map(x => ({
+  src: 'mb', id: x.id, name: `${credit(x['artist-credit'])} - ${x.title}`, cat: (x['label-info'] || []).map(l => l['catalog-number']).filter(Boolean).join(', '), label: (x['label-info'] || []).map(l => l.label?.name || '').join(' '), vinyl: /vinyl/i.test((x.media || []).map(m => m.format).join()), thumb: '',
+  sub: [x.date?.slice(0, 4), x.country, x.media?.[0]?.format].filter(Boolean).join(', ')
+})).sort((a, b) => b.vinyl - a.vinyl);
 const credit = a => (a || []).map(x => (x.name || x.artist?.name || '') + (x.joinphrase || '')).join('');
 async function mbDetails(id) {
   const d = await json(`${MB}/release/${encodeURIComponent(id)}?inc=recordings+artist-credits+labels+release-groups+genres&fmt=json`, 'MusicBrainz');

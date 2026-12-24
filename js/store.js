@@ -48,8 +48,12 @@ export const bpmOf = r => r.tracks.find(t => t.bpm)?.bpm || null;
 export const cleanBpm = v => { const x = parseFloat(String(v).replace(',', '.')); return x >= 40 && x <= 300 ? Math.round(x * 10) / 10 : null; };
 export const allMoods = r => new Set([...r.moods, ...r.tracks.flatMap(t => t.moods)]);
 
-export async function saveRecord(rec, pic) {
-  const r = structuredClone(rec); r.updated = Date.now();
+/* One after another: a save and tracks arriving for the same record must not undo each other. */
+let turn = Promise.resolve();
+export const inTurn = f => { const p = turn.then(f); turn = p.catch(() => { }); return p; };
+export async function saveRecord(rec, pic) { const r = structuredClone(rec); return inTurn(() => saveNow(r, pic)); }
+async function saveNow(r, pic) {
+  r.updated = Date.now();
   r.tracks = r.tracks.filter(t => t.title.trim() || t.bpm || t.key || t.link || t.off || t.note);
   if (!S.records.has(r.id) && S.set.split) r.shelf = await shelfFor(r);
   const ops = [];
@@ -57,7 +61,7 @@ export async function saveRecord(rec, pic) {
     r.photo = { sha: pic.sha, size: pic.photo.size, ts: pic.thumb.size }; r.loc = 'here';
     ops.push(['photos', r.id, await pack(pic.photo)], ['thumbs', r.id, await pack(pic.thumb)]); forget(r.id);
   }
-  ops.push(['records', r.id, r]);
+  ops.push(['records', r.id, r]); if (!r.todo) ops.push(['kv', 'raw-' + r.id]);
   await db.write(ops); S.records.set(r.id, r); await start(); changed(); return r;
 }
 /* New records without pictures, such as an imported collection. */
@@ -75,7 +79,7 @@ export async function putRecords(rs, touch = true) {
 export async function deleteRecord(id) { await deleteRecords([id]); }
 export async function deleteRecords(ids) {
   const now = Date.now(), ops = [], gone = new Set(ids);
-  for (const id of ids) { if (!S.records.get(id)?.demo) S.dels[id] = now; ops.push(['records', id], ['photos', id], ['thumbs', id]); S.records.delete(id); forget(id); }
+  for (const id of ids) { if (!S.records.get(id)?.demo) S.dels[id] = now; ops.push(['records', id], ['photos', id], ['thumbs', id], ['kv', 'raw-' + id]); S.records.delete(id); forget(id); }
   for (const c of S.crates.values()) if (c.items.some(i => gone.has(i.rid))) {
     c.items = c.items.filter(i => !gone.has(i.rid)); if (c.order) c.order = c.order.filter(o => !gone.has(o.rid)); c.updated = now; ops.push(['crates', c.id, c]);
   }

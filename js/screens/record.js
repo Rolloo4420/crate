@@ -73,9 +73,9 @@ export function main({ id }) {
   return {
     keep: true,
     html: `<div class="pin">${ib('back', 'Back', 'data-back')}<span class="t cut" aria-hidden="true">${esc(r.title || 'Untitled')}</span>${ib('edit', 'Edit record', `data-go="/edit/${esc(id)}"`)}</div><div class="hero"><div class="sleeve">${vinyl}${cover(r)}${stickers(r.moods, 34, 5)}</div></div>
-    <main class="page" style="padding-top:18px;gap:4px"><h1 style="font-size:28px;overflow-wrap:anywhere">${esc(r.title || 'Untitled')}</h1><p class="mut">${[esc(r.artist), esc(line)].filter(Boolean).join('. ')}</p>
+    <main class="page" style="padding-top:18px;gap:4px"><h1 style="font-size:28px;overflow-wrap:anywhere">${esc(r.title || (r.todo ? 'Needs info' : 'Untitled'))}</h1><p class="mut">${[esc(r.artist), esc(line)].filter(Boolean).join('. ')}</p>
     ${[r.genre, r.cat].some(Boolean) ? `<p class="mut sm">${esc([r.genre, r.cat].filter(Boolean).join(', '))}</p>` : ''}
-    <div class="row" style="gap:10px;margin:12px 0 10px">${btn('Add to crate', 'crate', 's', 'crate')}${btn('Stickers', 'st', 'ghost s', 'mood')}</div><div class="row" style="gap:10px">${btn('Mix next', 'next', 'ghost s', 'pair')}${btn('Rescan', 'scan', 'ghost s', 'search')}</div>
+    ${r.todo ? `<div style="margin-top:12px">${btn('Fill in the info', 'fill', 's', 'search')}</div>` : ''}<div class="row" style="gap:10px;margin:12px 0 10px">${btn('Add to crate', 'crate', r.todo ? 'ghost s' : 's', 'crate')}${btn('Stickers', 'st', 'ghost s', 'mood')}</div><div class="row" style="gap:10px">${btn('Mix next', 'next', 'ghost s', 'pair')}${btn('Rescan', 'scan', 'ghost s', 'search')}</div>
     ${r.loc === 'away' ? `<p class="mut sm row" style="margin-bottom:8px">${ic('box', 18)}<span id="aw">Packed away. The sharp photo is in your backup.</span></p>` : ''}
     ${r.tracks.length ? sides(r).map(([k, ts], i) => `<h2 style="margin-top:${i ? 14 : 4}px">${k ? 'Side ' + esc(k) : 'Tracks'}</h2>${ts.map(t => trackRow(r, t)).join('')}`).join('') : `<p class="mut" style="margin:8px 0" id="tr">${r.bare && S.set.discogs ? 'Getting the tracks from Discogs…' : 'No tracks yet.'}</p>${btn('Add the tracks', 'ed', 'ghost s')}`}
     <div style="margin-top:16px">${btn(matchesOf(id, null).length ? `This record mixes well with ${matchesOf(id, null).length}` : 'Add a record that mixes well', 'pair', 'ghost s', 'pair')}</div>
@@ -89,7 +89,7 @@ export function main({ id }) {
       const i = $('.sleeve img', el); if (b && !dead && i) { url = URL.createObjectURL(b); const f = new Image(); f.src = url; await f.decode().catch(() => { }); if (!dead) { i.onload = () => i.classList.add('in-view'); i.src = url; } }
     },
     leave: () => { dead = true; unbar?.(); if (url) setTimeout(() => URL.revokeObjectURL(url), 1000); },
-    acts: { next: () => mixPanel(id, null, mixed(false)), play: playAct(r), fix: b => fixSheet(id, b.dataset.v, render), mix: b => pairSheet(id, b.dataset.v), pair: () => pairStart(id), st: () => go('/stickers/' + id), ed: () => go('/edit/' + id), scan: () => rescanSheet(id), crate: () => crateSheet(id) }
+    acts: { fill: () => go('/rescan/' + id), next: () => mixPanel(id, null, mixed(false)), play: playAct(r), fix: b => fixSheet(id, b.dataset.v, render), mix: b => pairSheet(id, b.dataset.v), pair: () => pairStart(id), st: () => go('/stickers/' + id), ed: () => go('/edit/' + id), scan: () => rescanSheet(id), crate: () => crateSheet(id) }
   };
 }
 
@@ -116,7 +116,7 @@ const rated = (r, t, vs) => vs.map(v => ({ ...v, l: parseLink(v.uri), f: fit(t.t
 const wordsFor = (r, t) => [r.artist, t.title || r.title].filter(Boolean).join(' ');
 const siteFor = (on, q) => on === 'yt' ? ['YouTube', `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`] : ['SoundCloud', `https://soundcloud.com/search?q=${encodeURIComponent(q)}`];
 /* Removes a track's link, or says that it never had one, with a way back. */
-const notOnline = async (id, tid) => { const was = S.records.get(id).tracks.find(x => x.id === tid).link; await setLink(id, tid, null); toast(was ? 'Link removed' : 'Marked as not online', 'Undo', async () => { const r = S.records.get(id), t = r?.tracks.find(x => x.id === tid); if (!t?.off) return; const c = structuredClone(r), y = c.tracks.find(x => x.id === tid); delete y.off; if (was) y.link = was; await saveRecord(c); if (!sheetState.acts) render(); }); };
+const notOnline = async (id, tid) => { const was = S.records.get(id).tracks.find(x => x.id === tid).link; await setLink(id, tid, null); toast(was ? 'Link removed' : 'Not online', 'Undo', async () => { const r = S.records.get(id), t = r?.tracks.find(x => x.id === tid); if (!t?.off) return; const c = structuredClone(r), y = c.tracks.find(x => x.id === tid); delete y.off; if (was) y.link = was; await saveRecord(c); if (!sheetState.acts) render(); }, true); };
 /* "Wrong track?": another video, no link at all, or a word that it is right after all. now is the track on the player screen; paint redraws the rows. */
 function fixSheet(id, tid, paint, now) {
   const r = S.records.get(id), t = r.tracks.find(x => x.id === tid), l = linkOf(r, t), on = l?.type === 'sc' || way() === 'sc' ? 'sc' : 'yt', words = wordsFor(r, t), [name, url] = siteFor(on, words);
