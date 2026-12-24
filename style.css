@@ -211,7 +211,7 @@ textarea.in{height:auto;min-height:92px;padding:12px 14px;line-height:1.45;resiz
 #msgs{position:fixed;left:0;right:0;top:0;height:calc(var(--top) + 260px);overflow:hidden;pointer-events:none;z-index:30}
 #toast{position:absolute;left:50%;top:calc(var(--top) + 62px);transform:translate(-50%,-20px);opacity:0;pointer-events:none;transition:transform .2s ease-out,opacity .2s ease-out;will-change:transform,opacity;background:var(--ink);color:var(--bg);font-weight:600;padding:12px 18px;border-radius:14px;width:max-content;max-width:min(92vw,460px);z-index:30;display:flex;gap:14px;align-items:center}
 #toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-#toast.held{transition:none}
+#toast.dragged{transition:none}
 #toast button{text-decoration:underline;font-weight:700;white-space:nowrap}
 #toast.mini{padding:0 4px 0 13px;gap:2px;font-size:13px;border-radius:12px;min-height:36px}
 #toast.mini:not(:has(button)){padding-right:13px}

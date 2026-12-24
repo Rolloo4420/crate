@@ -68,7 +68,7 @@ function showToast(msg, action, fn, small) {
 let stay = 0, from = null, moved = false, gone; const hide = () => $('#toast').classList.remove('on');
 /* Back to its resting place at once, unseen: a new message must not fly in from where the last one was swiped to. */
 function settle(el) {
-  clearTimeout(gone); from = null; el.classList.remove('held'); if (!el.style.transform) return;
+  clearTimeout(gone); from = null; el.classList.remove('dragged'); if (!el.style.transform) return;
   el.style.transition = 'none'; el.style.transform = el.style.opacity = ''; el.getBoundingClientRect(); el.style.transition = '';
 }
 /* A message follows the finger and goes away when it is swiped up or to either side. A tap on it closes it too. */
@@ -79,13 +79,13 @@ function swipe(el) {
   el.onpointerdown = e => { if (from || !e.isPrimary || !el.classList.contains('on')) return; from = { x: e.clientX, y: e.clientY, id: e.pointerId, trail: [] }; moved = false; clearTimeout(tt); };
   el.onpointermove = e => {
     if (!from || e.pointerId !== from.id) return;
-    if (!moved) { const x = e.clientX - from.x, y = e.clientY - from.y; if (Math.hypot(x, y) < 6) return; moved = true; Object.assign(from, { side: Math.abs(x) > Math.abs(y), x: e.clientX, y: e.clientY }); el.classList.add('held'); el.setPointerCapture(e.pointerId); }
+    if (!moved) { const x = e.clientX - from.x, y = e.clientY - from.y; if (Math.hypot(x, y) < 6) return; moved = true; Object.assign(from, { side: Math.abs(x) > Math.abs(y), x: e.clientX, y: e.clientY }); el.classList.add('dragged'); el.setPointerCapture(e.pointerId); }
     const d = at(e); put(d); from.trail = [...from.trail.filter(p => e.timeStamp - p.t < 80), { d, t: e.timeStamp }];
   };
   el.onpointerup = el.onpointercancel = e => {
     if (!from || e.pointerId !== from.id) return; const f = from; from = null; if (!moved) { tt = setTimeout(hide, Math.min(stay, 3000)); return; }
     const a = f.trail[0], z = f.trail.at(-1), d = z.d, v = z.t > a.t && e.timeStamp - z.t < 60 ? (z.d - a.d) / (z.t - a.t) : 0, way = Math.sign(d); // v: pixels per millisecond as the finger let go
-    el.classList.remove('held');
+    el.classList.remove('dragged');
     if (e.type === 'pointerup' && (f.side || d < 0) && (Math.abs(d) > 45 && v * way > -.1 || Math.abs(d) > 8 && v * way > .35)) {
       const far = f.side ? (innerWidth + el.offsetWidth) / 2 + 10 : el.offsetTop + el.offsetHeight + 10, left = Math.max(40, far - Math.abs(d)), ms = Math.min(260, Math.max(110, left / Math.max(.9, Math.abs(v))));
       el.style.transition = `transform ${ms}ms ease-out, opacity ${ms}ms ease-out`; el.style.transform = `translate(-50%, 0) translate(${f.side ? `${way * far}px, 0` : `0, ${-far}px`})`; el.style.opacity = 0; hide();
