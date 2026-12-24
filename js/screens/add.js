@@ -12,7 +12,6 @@ import { go, back, render, fail } from '../app.js';
 import { pairSheet } from './pairs.js';
 import { keyName } from '../listen.js';
 import { FROM, source, withValues, hunt } from '../tempo.js';
-import { SKIP } from '../config.js';
 import { tapSheet } from './tapping.js';
 
 /* The record being added or edited. New ones survive the app being closed halfway. */
@@ -28,21 +27,21 @@ const myCover = (w, s) => { if (D.pic && !picURL) setPic(D.pic.photo); return `<
 
 const TIP = { sleeve: 'Line up the sleeve inside the corners', label: 'Take a photo of the round label in the middle of the record. Crate reads the words on it and shows records that match.', code: 'Point at the barcode on the back' };
 /* mode stays as it was left, because records are often added one after another. label is what was read from the last label photo. */
-let mode = 'sleeve', label = null, stack = false; // stack: one photo after another, details later
+let mode = 'sleeve', label = null, asked = 0, retake = false; // asked: how many photos were just added, so ask what is next. retake: the photo of the record being filled in is taken again
 export function camera() {
-  const forEdit = pending?.edit; if (forEdit || stack) mode = 'sleeve'; if (forEdit) stack = false; let stream, dead = false, asking = false, watch, scan = !forEdit && mode === 'code', lit = false;
+  const forEdit = pending?.edit; if (forEdit) mode = 'sleeve'; if (forEdit || retake) asked = 0; let stream, dead = false, asking = false, watch, scan = !forEdit && mode === 'code', lit = false;
   const off = () => { stream?.getTracks().forEach(t => t.stop()); stream = null; }, stop = () => { dead = true; scan = false; off(); document.removeEventListener('visibilitychange', watch); };
-  const html = `<main class="cam"><div class="row" style="padding:8px 18px 14px">${ib('x', 'Close', 'data-back')}<h1 class="grow" style="font-size:21px">${forEdit ? 'New photo' : stack ? 'Photograph a stack' : 'Add a record'}</h1><span id="fl" hidden>${ib('flash', 'Light', 'data-a="flash"')}</span></div>
+  const html = `<main class="cam"><div class="row" style="padding:8px 18px 14px">${ib('x', 'Close', 'data-back')}<h1 class="grow" style="font-size:21px">${forEdit || retake ? 'New photo' : 'Add a record'}</h1><span id="fl" hidden>${ib('flash', 'Light', 'data-a="flash"')}</span></div>
   <div class="view"><video playsinline muted autoplay></video><div class="guide ${mode}"><i></i><i></i><i></i><i></i></div><div id="no" class="empty" hidden style="position:absolute;inset:0;justify-content:center;background:#17151a"></div></div>
-  <div style="padding:18px 18px var(--bot);display:flex;flex-direction:column;gap:16px;align-items:center"><p id="tip" class="center" aria-live="polite">${tipNow()}</p>${forEdit || stack ? '' : `<p id="once" class="center mut sm" style="margin-top:-10px" hidden>The first time downloads about 17 MB</p><div class="seg" id="md" style="width:100%">${modes()}</div>`}
-  <div class="row" style="gap:44px"><button type="button" class="sq" aria-label="Choose from photos" data-a="pick">${ic('photo')}</button><button type="button" class="shut" aria-label="Take photo" data-a="shoot" disabled></button><span id="st" style="width:52px;flex:none">${forEdit || !SKIP ? '' : corner()}</span></div>
-  ${forEdit ? '' : stack ? `<div id="pf" style="width:100%">${pileFoot()}</div>` : `<div class="row" style="gap:10px;width:100%">${btn('Search instead', 'find', 'ghost', '', 'style="font-size:15px"')}${btn('Type it myself', 'type', 'ghost', '', 'style="font-size:15px"')}</div>`}</div>
-  <input type="file" accept="image/*" id="file" ${stack ? 'multiple' : ''} hidden></main>`;
+  <div id="bx" style="padding:18px 18px var(--bot);display:flex;flex-direction:column;gap:16px;align-items:center">${controls(forEdit)}</div>
+  <input type="file" accept="image/*" id="file" hidden></main>`;
+  /* A photo of a sleeve joins the others, and Crate asks what is next. A label photo, or a new photo for one record, goes straight on. */
+  const joins = () => !forEdit && !retake && mode !== 'label' && !N?.rec.title;
+  const redraw = () => { $('#bx').innerHTML = controls(forEdit); const b = $('.shut'); if (b) { b.disabled = !(stream && $('.view video').videoWidth); if (scan) b.style.visibility = 'hidden'; } };
   /* the guide square, in the video's own pixels */
   const boxOf = (v, g) => { const a = v.getBoundingClientRect(), b = g.getBoundingClientRect(), k = Math.max(a.width / v.videoWidth, a.height / v.videoHeight), ox = (a.width - v.videoWidth * k) / 2, oy = (a.height - v.videoHeight * k) / 2; return { x: (b.left - a.left - ox) / k, y: (b.top - a.top - oy) / k, w: b.width / k, h: b.height / k }; };
-  const got = async (src, box) => { const raw = await sharp(src); if (stack) return onPile(await makePhoto(src, box), raw); const read = mode === 'label' && !forEdit ? await square(src, box) : null, pic = await makePhoto(src, box); await took(pic, read, raw); };
-  const onPile = async (pic, raw) => { await pile.add(pic, raw); if (dead) return; navigator.vibrate?.(30); showPile(); };
-  const showPile = () => { const c = $('#st'), f = $('#pf'); if (c) c.innerHTML = corner(); if (f) f.innerHTML = pileFoot(); };
+  const got = async (src, box) => { const raw = await sharp(src); if (joins()) return onPile(await makePhoto(src, box), raw); const read = mode === 'label' && !forEdit ? await square(src, box) : null, pic = await makePhoto(src, box); await took(pic, read, raw); };
+  const onPile = async (pic, raw) => { await join(pic, raw); asked = 1; if (dead) return; navigator.vibrate?.(30); redraw(); };
   const loop = async () => {
     const c = document.createElement('canvas');
     while (scan && !dead) {
@@ -55,35 +54,39 @@ export function camera() {
   };
   /* Opens by itself. The phone asks for permission the first time; if it was refused, a button asks again. */
   const start = async () => {
-    if (asking || dead || stream) return; asking = true; const v = $('.view video'), n = $('#no'), shut = $('.shut'), tip = $('#tip'); n.hidden = true; shut.disabled = true; tip.textContent = 'Opening the camera. Tap Allow if your phone asks.';
+    if (asking || dead || stream) return; asking = true; const v = $('.view video'), n = $('#no'), say = t => { const e = $('#tip'); if (e && !asked && !dead) e.textContent = t; }, shut = off => { const b = $('.shut'); if (b) b.disabled = off; }; n.hidden = true; shut(true); say('Opening the camera. Tap Allow if your phone asks.');
     try {
       const md = navigator.mediaDevices; if (!md?.getUserMedia) throw new Error('none');
       const size = { width: { ideal: 1920 }, height: { ideal: 1440 } };
       let s; try { s = await md.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, ...size } }); } catch (e) { if (e.name === 'NotAllowedError' || e.name === 'NotFoundError') throw e; s = await md.getUserMedia({ audio: false, video: true }); }
       if (dead || document.hidden) { s.getTracks().forEach(t => t.stop()); return; }
-      stream = s; v.muted = true; v.playsInline = true; v.onloadeddata = () => { shut.disabled = false; tip.textContent = tipNow(); if (scan) loop(); }; v.srcObject = s; v.play().catch(() => { });
+      stream = s; v.muted = true; v.playsInline = true; v.onloadeddata = () => { shut(false); say(TIP[mode]); if (scan) loop(); }; v.srcObject = s; v.play().catch(() => { });
       const track = s.getVideoTracks()[0]; track.onended = () => { if (stream === s) { off(); if (!dead && !document.hidden) start(); } }; $('#fl').hidden = !track.getCapabilities?.().torch;
     } catch (e) {
-      if (dead) return; const no = e.name === 'NotAllowedError'; tip.textContent = ''; n.hidden = false;
+      if (dead) return; const no = e.name === 'NotAllowedError'; say(''); n.hidden = false;
       n.innerHTML = `<h2>${no ? 'The camera is off for Crate' : e.name === 'NotReadableError' ? 'Another app is using the camera' : 'No camera here'}</h2><p class="mut">${no ? 'Tap the button and choose Allow. If nothing happens, allow the camera for Crate in your phone settings.' : 'You can still add a picture you already have.'}</p><div class="col" style="gap:10px;width:260px">${btn('Turn on the camera', 'on', 's')}${btn('Choose from photos', 'pick', 'ghost s')}</div>`;
     } finally { asking = false; }
   };
   return {
-    html, leave: () => { stop(); if (here() !== '/add/crop') pending = null; }, back: () => { const e = pending?.edit; pending = null; back(e ? '/edit/' + e : '/'); },
+    html, leave: () => { stop(); if (here() !== '/add/crop') { pending = null; retake = false; asked = 0; } }, back: () => { const e = pending?.edit; pending = null; back(e ? '/edit/' + e : '/'); },
     after: async el => {
       const pickFile = async i => {
         const fs = [...i.files], f = fs[0]; i.value = ''; if (!f) return;
-        if (stack) { let bad = 0; for (const x of fs) try { const m = await loadImage(x), w = m.naturalWidth, h = m.naturalHeight, s = Math.min(w, h); await onPile(await makePhoto(m, { x: (w - s) / 2, y: (h - s) / 2, s }), await sharp(m)); } catch (e) { if (fs.length === 1) return fail(e); bad++; } if (bad) toast(`${plural(bad, 'picture')} could not be opened`); return; }
+        if (fs.length > 1 && joins()) { let bad = 0; for (const x of fs) try { const m = await loadImage(x), w = m.naturalWidth, h = m.naturalHeight, s = Math.min(w, h); await onPile(await makePhoto(m, { x: (w - s) / 2, y: (h - s) / 2, s }), await sharp(m)); } catch (e) { bad++; } asked = fs.length - bad; if (!dead) redraw(); if (bad) toast(`${plural(bad, 'picture')} could not be opened`); return; }
         try { pending = { ...pending, img: await loadImage(f) }; go('/add/crop'); } catch (e) { fail(e); } };
+      /* Back from filling one in without choosing anything: its photo goes back to the others. */
+      if (joins() && N?.pic) { await putBack(); asked = 1; if (dead) return; redraw(); }
       $('#file', el).onchange = e => pickFile(e.target);
       watch = () => { if (document.hidden) off(); else if (!dead && !stream) start(); }; document.addEventListener('visibilitychange', watch);
-      if (scan) $('.shut', el).style.visibility = 'hidden'; if (mode === 'label') getReader();
+      if (scan && $('.shut', el)) $('.shut', el).style.visibility = 'hidden'; if (mode === 'label') getReader();
       return start();
     },
     acts: {
-      pick: () => $('#file').click(),
-      stack: () => { stack = true; return render(); }, single: () => { stack = false; return render(); },
-      pile: () => pileSheet(showPile), done: b => savePile(b), on: () => { asking = false; return start(); },
+      pick: () => { const f = $('#file'); f.multiple = joins(); f.click(); },
+      next: () => { asked = 0; redraw(); if (mode === 'code' && stream) { scan = true; redraw(); loop(); } }, waiting: () => { asked = 1; redraw(); },
+      again: async () => { await pile.remove(pile.last().id); asked = 0; redraw(); },
+      fill: async b => { b.disabled = true; const { id } = pile.last(), x = await pile.open(id); N = { ...x, isNew: true }; use(N); findQ = ''; label = null; await keep('/add/find'); await pile.forget(id); await go('/add/find'); },
+      done: b => savePile(b), on: () => { asking = false; return start(); },
       shoot: async b => { const v = $('video'); if (!v.videoWidth) return; b.disabled = true; try { const x = boxOf(v, $('.guide')); scan = false; await got(v, { x: x.x, y: x.y + (x.h - x.w) / 2, s: x.w }); } catch (e) { fail(e); } finally { b.disabled = false; } },
       flash: async () => { lit = !lit; await stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: lit }] }); },
       mode: b => { mode = b.dataset.v; const was = scan; scan = mode === 'code'; $('#md').innerHTML = modes(); $('.guide').className = 'guide ' + mode; $('.shut').style.visibility = scan ? 'hidden' : ''; if (stream) $('#tip').textContent = TIP[mode]; if (mode !== 'label') $('#once').hidden = true; if (scan && !was && stream) loop(); if (mode === 'label') getReader(); },
@@ -91,31 +94,26 @@ export function camera() {
     }
   };
 }
-export const openStack = () => { stack = true; };
-const tipNow = () => stack ? 'Take one after another. You fill in the info later.' : TIP[mode];
-const corner = () => !stack ? `<button type="button" class="sq stk1" data-a="stack" aria-label="Photograph a stack">${ic('split', 22)}<span>Stack</span></button>` : pile.count() ? `<button type="button" class="sq pic" data-a="pile" aria-label="${plural(pile.count(), 'photo')} taken. See them"><img alt="" src="${pile.last().url}"><b class="num">${pile.count()}</b></button>` : '';
-const pileFoot = () => pile.count() ? btn(`Save ${plural(pile.count(), 'record')}`, 'done') : btn('Back to one at a time', 'single', 'ghost');
+export const askNext = () => { retake = false; asked = 1; };
+/* What is under the camera: the shutter, or what to do with the photo that was just taken. */
+const controls = forEdit => {
+  const n = pile.count(), wide = 'style="font-size:15px"';
+  if (asked && n && !forEdit) return `<p id="tip" class="center" aria-live="polite">${asked > 1 ? `${asked} photos are added` : `Photo ${n} is taken`}</p>
+  <div class="row" style="gap:16px;width:100%"><img alt="The last photo" class="lastp" src="${pile.last().url}"><div class="col grow"><span class="b lg">What next?</span><span class="mut sm num">${plural(n, 'photo')} waiting</span></div>${asked > 1 ? '' : '<button type="button" class="link sm" data-a="again">Take again</button>'}</div>
+  <div class="row" style="gap:10px;width:100%">${asked > 1 ? '' : btn('Fill in now', 'fill', 'ghost', '', wide)}${btn('Next photo', 'next', '', '', wide)}</div>${btn(`Save ${plural(n, 'record')}`, 'done', 'ghost')}`;
+  return `<p id="tip" class="center" aria-live="polite">${TIP[mode]}</p>${forEdit || retake ? '' : `<p id="once" class="center mut sm" style="margin-top:-10px" hidden>The first time downloads about 17 MB</p><div class="seg" id="md" style="width:100%">${modes()}</div>`}
+  <div class="row" style="gap:36px"><button type="button" class="sq" style="margin:0 6px" aria-label="Choose from photos" data-a="pick">${ic('photo')}</button><button type="button" class="shut" aria-label="Take photo" data-a="shoot" disabled></button><span style="width:64px;flex:none">${n && !forEdit && !retake ? `<button type="button" class="held-n" data-a="waiting" aria-label="${plural(n, 'photo')} waiting. Save or continue"><b class="fam num">${n}</b><small>${n === 1 ? 'photo' : 'photos'}</small></button>` : ''}</span></div>
+  ${forEdit || retake ? '' : `<div class="row" style="gap:10px;width:100%">${btn('Search instead', 'find', 'ghost', '', wide)}${btn('Type it myself', 'type', 'ghost', '', wide)}</div>`}`;
+};
 /* The photos wait in the pile, also when Crate is closed, until this button is pressed. */
 async function savePile(b) {
   b.disabled = true; const say = $('span', b), n = pile.count();
   try { await pile.save(i => { if (say) say.textContent = `Saving ${i} of ${n}`; }); } catch (e) { b.disabled = false; throw e; }
-  stack = false; await go('/', true); view().scrollTop = 0; toast(`${plural(n, 'record')} saved. Fill them in when you like.`);
-}
-function pileSheet(changed) {
-  const draw = () => openSheet(`${sheetHead(plural(pile.count(), 'photo'))}<p class="mut" style="margin-top:-8px">They wait here until you press Save.</p><div class="pile">${pile.items().map((x, i) => `<div><img alt="Photo ${i + 1}" src="${x.url}"><button type="button" data-a="rm" data-v="${esc(x.id)}" aria-label="Remove photo ${i + 1}">${ic('x', 18)}</button></div>`).join('')}</div>${btn('Throw all away', 'all', 'none')}`, {
-    rm: async b => { await pile.remove(b.dataset.v); changed(); return pile.count() ? draw() : closeSheet(); },
-    all: async () => { await closeSheet(); if (await ask('Throw these photos away?', `${plural(pile.count(), 'photo')} will be gone. Nothing on your shelf changes.`, 'Throw away', true)) { await pile.clear(); changed(); } }
-  });
-  draw();
+  asked = 0; await go('/', true); view().scrollTop = 0; toast(`${plural(n, 'record')} saved. Fill them in when you like.`);
 }
 /* From any page of adding a record: keep the photo now, fill in the rest another time. */
-const canSkip = isNew => SKIP && isNew && !!D.pic;
-function skipSheet() {
-  openSheet(`${sheetHead('Skip the info')}<p class="mut" style="margin-top:-8px">You can fill it in later from Needs info on your shelf.</p><div>${li('shelf', 'Save this one', 'Then go to your shelf', 'data-a="one"')}${li('photo', 'Keep photographing', 'This is the first of a stack. All are saved when you finish.', 'data-a="more"')}</div>`, {
-    one: async () => { await closeSheet(); await saveRecord({ ...D.rec, todo: true }, D.pic); await drop(); await go('/', true); view().scrollTop = 0; toast('Saved without info'); },
-    more: async () => { await closeSheet(); await pile.add(D.pic, null, D.rec); await drop(); stack = true; mode = 'sleeve'; await go('/add'); }
-  });
-}
+const canSkip = isNew => isNew && !!D.pic;
+async function skipInfo() { await pile.add(D.pic, null, D.rec); await drop(); retake = false; asked = 1; await go('/add'); }
 const startNewIfNone = () => { if (!N) startNew(); use(N); };
 const modes = () => [['sleeve', 'Sleeve'], ['label', 'Label'], ['code', 'Barcode']].filter(([v]) => v !== 'label' || canRead()).map(([v, l]) => `<button type="button" data-a="mode" data-v="${v}" class="${v === mode ? 'on' : ''}" aria-pressed="${v === mode}">${l}${v === 'label' ? ' <small class="beta">Beta</small>' : ''}</button>`).join('');
 async function getReader() {
@@ -124,7 +122,11 @@ async function getReader() {
 }
 /* The label at the size the reader likes, taken before the photo is made smaller for the shelf. */
 async function square(src, b) { const n = Math.round(Math.min(1300, Math.max(640, b.s))), c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(src, b.x, b.y, b.s, b.s, 0, 0, n, n); return createImageBitmap(c); }
-async function took(pic, read, raw) {
+/* A photo that was being filled in, but has no title yet, waits with the others. It goes in first, so that the newest photo is always the last one. */
+const putBack = async () => { if (!N?.pic || N.rec.title) return; const n = N; use(n); await pile.add(n.pic, null, n.rec); await drop(); };
+const join = async (pic, raw) => { await putBack(); await pile.add(pic, raw); };
+
+async function took(pic, read, raw) { retake = false;
   const e = pending?.edit, home = pending?.d; pending = null;
   if (e) { if (E?.rec.id !== e) return go('/'); use(E); D.pic = pic; setPic(pic.photo); if (raw && E.rec.todo) await pile.keepSharp(e, raw); return history.go(home - history.state.d); }
   startNewIfNone(); const known = read ? '' : D.rec.title; if (!read || !D.pic) { D.pic = pic; setPic(pic.photo); if (raw) await pile.keepSharp(D.rec.id, raw).catch(() => { }); } findQ = ''; label = read ? { img: read, id: D.rec.id } : null; await keep(known ? '/add/details' : '/add/find'); go(known ? '/add/details' : '/add/find', true);
@@ -133,7 +135,7 @@ async function took(pic, read, raw) {
 /* Drag and pinch a picked photo until the sleeve fills the square. */
 export function crop() {
   const img = pending?.img; if (!img) return null;
-  return zoomScreen(img, mode === 'label' ? 'Fit the label' : 'Fit the sleeve', 'Drag to move. Pinch or use the slider to zoom.', 'Use this photo', async box => { const read = mode === 'label' && !pending?.edit ? await square(img, box) : null; await took(await makePhoto(img, box), read, await sharp(img)); });
+  return zoomScreen(img, mode === 'label' ? 'Fit the label' : 'Fit the sleeve', 'Drag to move. Pinch or use the slider to zoom.', 'Use this photo', async box => { const read = mode === 'label' && !pending?.edit ? await square(img, box) : null; const pic = await makePhoto(img, box), raw = await sharp(img); if (!pending?.edit && !retake && mode !== 'label' && !N?.rec.title) { await join(pic, raw); pending = null; asked = 1; return back('/add'); } await took(pic, read, raw); });
 }
 /* Zoom in on the label in the photo that was taken, as sharp as it was, and read only that part. */
 export async function readCode() {
@@ -263,9 +265,9 @@ function findScreen(isNew) {
     <div id="res" class="col" style="gap:16px">${intro()}${elsewhere()}</div></main><div class="foot" id="ft">${low()}</div>`,
     after: el => { fill(el); $('form', el).onsubmit = e => { e.preventDefault(); goFind(); }; $('#q', el).oninput = typed; const aim = e => { const a = e.target.closest('[data-look]'); if (a) a.href = LOOK[a.dataset.look][1](encodeURIComponent($('#q').value.trim() || findQ)); }; $('main', el).addEventListener('pointerdown', aim); $('main', el).addEventListener('click', aim); if (mine() && (label.img || label.lines && !findQ)) fromLabel(); else if (findQ) byWord ? live() : goFind(); }, leave: () => { run++; clearTimeout(timer); },
     acts: {
-      eye: () => go('/add/read'), skip: skipSheet, add: async b => { if (Date.now() - shown < 250) return; b.disabled = true; b.textContent = '…'; view().scrollTop = 0; const i = +b.dataset.v; await pick(i); if (info && sel === i && $('#res')) return yes(); },
+      eye: () => go('/add/read'), skip: skipInfo, add: async b => { if (Date.now() - shown < 250) return; b.disabled = true; b.textContent = '…'; view().scrollTop = 0; const i = +b.dataset.v; await pick(i); if (info && sel === i && $('#res')) return yes(); },
       wide: async b => { b.disabled = true; const my = run, t = findQ; try { const x = await findMore(t); if (my !== run) return; const old = hits.length; hits = [...hits, ...x.filter(h => !hits.some(o => o.src === h.src && String(o.id) === String(h.id)))]; more = true; if (info) return draw(); $('h1').textContent = hits.length ? 'Is it one of these?' : 'Not found yet'; show(hits.length ? `${chips()}${others()}` : `${chips()}<p class="mut lg">Discogs has nothing more under this.</p>${reader()}`); if (old && hits.length === old) toast('Discogs has nothing more under this.'); } catch (e) { b.disabled = false; toast(e.message); } },
-      paste, num: b => { const q = $('#q'), v = b.dataset.v, on = b.getAttribute('aria-pressed') === 'true'; q.value = (on ? ` ${q.value} `.replace(` ${v} `, ' ') : `${q.value} ${v}`).replace(/\s+/g, ' ').trim(); b.setAttribute('aria-pressed', !on); typed(); }, go: goFind, sel: b => { if (Date.now() - shown < 250) return; view().scrollTop = 0; pick(+b.dataset.v); }, scan: () => go('/add'), type: () => { const q = $('#q').value.trim(); if (isNew && label?.nums?.[0] && !D.rec.cat) D.rec.cat = looksLikeNumber(q) ? q : label.nums[0]; return isNew ? go('/add/details') : go('/edit/' + D.rec.id, true); },
+      paste, num: b => { const q = $('#q'), v = b.dataset.v, on = b.getAttribute('aria-pressed') === 'true'; q.value = (on ? ` ${q.value} `.replace(` ${v} `, ' ') : `${q.value} ${v}`).replace(/\s+/g, ' ').trim(); b.setAttribute('aria-pressed', !on); typed(); }, go: goFind, sel: b => { if (Date.now() - shown < 250) return; view().scrollTop = 0; pick(+b.dataset.v); }, scan: () => { retake = isNew; return go('/add'); }, type: () => { const q = $('#q').value.trim(); if (isNew && label?.nums?.[0] && !D.rec.cat) D.rec.cat = looksLikeNumber(q) ? q : label.nums[0]; return isNew ? go('/add/details') : go('/edit/' + D.rec.id, true); },
       yes
     }
   };
@@ -290,9 +292,9 @@ function detailsScreen(isNew) {
     <p class="mut xs">Leave a track name empty and it is dropped when you save.</p>${isNew ? '' : btn('Rescan', 'scan', 'ghost', 'search') + btn('Delete this record', 'del', 'none', 'trash')}</main><div class="foot">${isNew ? btn('Next: stickers', 'next') + (canSkip(isNew) ? btn('Skip info', 'skip', 'ghost s') : '') : btn('Save changes', 'save')}</div>`,
     after: el => { fill(el); el.oninput = () => { clearTimeout(t); t = setTimeout(() => { if (D && $('#title')) { read1(el); keep('/add/details'); } }, 400); }; }, leave: () => { clearTimeout(t); app().oninput = null; if (D && $('#title')) { read1(app()); if (isNew) keep('/add/details'); } },
     acts: {
-      skip: () => { read1(app()); skipSheet(); },
+      skip: () => { read1(app()); return skipInfo(); },
       scan: () => rescanSheet(r.id, async to => { if (to === '/rescan/') { read1(app()); return true; } if (!dirty()) { await drop(); return true; } if (!check()) return false; await saveRecord(r, D.pic); await drop(); toast('Changes saved'); return true; }),
-      photo: () => { pending = isNew ? null : { edit: r.id, d: history.state.d }; read1(app()); go('/add'); },
+      photo: () => { retake = isNew; pending = isNew ? null : { edit: r.id, d: history.state.d }; read1(app()); go('/add'); },
       track: b => { read1(app()); const s = b.dataset.v, x = newTrack(s ? nextPos(r, s) : String(r.tracks.length + 1)), at = r.tracks.findLastIndex(y => sideOf(y.pos) === s); r.tracks.splice(at + 1, 0, x); render().then(() => $(`[data-t="${x.id}"] [data-f=title]`)?.focus()); },
       side: () => { read1(app()); const used = sides(r).map(s => s[0]), k = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].find(c => !used.includes(c)) || 'Z'; const x = newTrack(k + '1'); r.tracks.push(x); render().then(() => $(`[data-t="${x.id}"] [data-f=title]`)?.focus()); },
       next: async () => { if (!check()) return; const same = twinOf(r); await keep('/add/stickers'); await go('/add/stickers'); if (same) toast('You already have this one on your shelf.'); },

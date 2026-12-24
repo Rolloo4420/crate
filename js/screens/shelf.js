@@ -2,7 +2,7 @@ import { $, $$, view, esc, ic, dot, fmt, plural, logo, ib, tabs, btn, goBtn, seg
 import { S, moods, filtered, search, BPM, shelves, shelfRecords, setting, list, allMoods } from '../store.js';
 import { grid, small, dots, fill } from '../covers.js';
 import { go, render } from '../app.js';
-import { hasDraft, needsInfo, openStack } from './add.js';
+import { hasDraft, needsInfo, askNext } from './add.js';
 import * as pile from '../pile.js';
 
 export const fresh = () => ({ moods: [], lo: BPM[0], hi: BPM[1], sort: 'new' });
@@ -51,7 +51,7 @@ export function main() {
     ${recs.length ? '<div class="grid"></div>' : empty}</main>${tabs('Shelf')}`,
     after: el => { const g = $('.grid', el); if (g) stop = grid(g, recs, { tap: id => go('/record/' + id) }); }, leave: () => stop?.(),
     acts: {
-      add: () => go('/add'), pile: () => { openStack(); go('/add'); }, draft: () => go(hasDraft()), clear: () => { F = { ...fresh(), sort: F.sort }; render(); }, mood: b => { toggleMood(F, b.dataset.v); const x = $('.chips').scrollLeft; render().then(() => { $('.chips').scrollLeft = x; }); }, filter: () => filterSheet(F, render, shelf?.id),
+      add: () => go('/add'), pile: () => { askNext(); go('/add'); }, draft: () => go(hasDraft()), clear: () => { F = { ...fresh(), sort: F.sort }; render(); }, mood: b => { toggleMood(F, b.dataset.v); const x = $('.chips').scrollLeft; render().then(() => { $('.chips').scrollLeft = x; }); }, filter: () => filterSheet(F, render, shelf?.id),
       shelves: () => openSheet(`${sheetHead('Shelves')}<div>${[{ id: '', name: 'All records', n: all }, ...shelves().map(s => ({ ...s, n: shelfRecords(s.id).length }))].map(s => `<button type="button" class="li" data-a="pick" data-v="${esc(s.id)}">${s.color ? `<span style="width:16px;height:16px;border-radius:50%;background:${esc(s.color)}"></span>` : ic('shelf', 18)}<span class="grow b">${esc(s.name)}${s.packed ? ' <span class="mut sm">packed away</span>' : ''}</span><span class="mut num">${fmt(s.n)}</span>${(S.set.shelf || '') === s.id ? `<span class="warn">${ic('check', 20)}</span>` : ''}</button>`).join('')}</div>`,
         { pick: async b => { await setting({ shelf: b.dataset.v || null }); await closeSheet(); view().scrollTop = 0; render(); } })
     }
