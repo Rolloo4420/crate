@@ -11,7 +11,8 @@ function drawn(r) {
 /* Takes a record, or the id of a photo. */
 export const cover = (x, style = '', cls = '') => { const id = typeof x === 'string' ? x : x?.photo ? x.id : ''; return `<div class="cov ${cls}" style="${style}">${!id && x?.title ? drawn(x) : `<span class="ph">${ic('disc', 26)}</span>`}${id ? `<img alt="" data-t="${esc(id)}" ${thumbNow(id) ? `class="in-view" src="${thumbNow(id)}"` : ''}>` : ''}</div>`; };
 export const small = (r, s = 52) => cover(r, `width:${s}px;border-radius:5px`);
-export const stickers = (ids, s = 20, max = 4) => { const m = M(ids); return m.length ? `<div class="stk">${m.slice(0, max).map(x => dot(x, s)).join('')}</div>` : ''; };
+/* corner: the person can move a record's stickers from the bottom left to 'tl' or 'br'; the top right belongs to the BPM */
+export const stickers = (ids, s = 20, max = 4, corner = '') => { const m = M(ids); return m.length ? `<div class="stk ${corner === 'tl' || corner === 'br' ? corner : ''}">${m.slice(0, max).map(x => dot(x, s)).join('')}</div>` : ''; };
 export const dots = (ids, s = 14, max = 4) => { const m = M(ids); return m.length ? `<span class="dots">${m.slice(0, max).map(x => dot(x, s)).join('')}</span>` : ''; };
 export function fill(el) {
   for (const i of el.querySelectorAll('img[data-t]:not([src])')) thumbURL(i.dataset.t).then(u => { if (u && i.isConnected) { i.onload = () => i.classList.add('in-view'); i.src = u; } });
@@ -29,7 +30,7 @@ export function grid(box, recs, { tap, picked, match, small } = {}) {
     const b = document.createElement('button'), bpm = bpmOf(r), on = picked?.(r.id); b.type = 'button'; b.className = 'cell'; b.dataset.r = r.id;
     b.style.cssText = `width:${w}px;transform:translate(${(i % cols) * (w + gap)}px,${Math.floor(i / cols) * rh}px)`;
     if (picked) b.setAttribute('aria-pressed', !!on);
-    b.innerHTML = `<div class="cw">${cover(r)}${stickers(r.moods, st, 3)}${bpm ? `<span class="tag num">${Math.round(bpm)}</span>` : ''}${on ? `<span class="tick">${ic('check', 18)}</span>` : match?.(r.id) ? `<span class="mixes" role="img" aria-label="Mixes well with a record in the crate">${ic('pair', 16)}</span>` : ''}</div><div class="t cut ${r.todo ? 'todo' : ''}">${esc(r.title || (r.todo ? 'Needs info' : 'Untitled'))}</div><div class="a cut">${esc(r.artist) || '&nbsp;'}</div>`;
+    b.innerHTML = `<div class="cw">${cover(r)}${stickers(r.moods, st, 3, picked || match ? '' : r.corner)}${bpm ? `<span class="tag num">${Math.round(bpm)}</span>` : ''}${on ? `<span class="tick">${ic('check', 18)}</span>` : match?.(r.id) ? `<span class="mixes" role="img" aria-label="Mixes well with a record in the crate">${ic('pair', 16)}</span>` : ''}</div><div class="t cut ${r.todo ? 'todo' : ''}">${esc(r.title || (r.todo ? 'Needs info' : 'Untitled'))}</div><div class="a cut">${esc(r.artist) || '&nbsp;'}</div>`;
     return b;
   };
   const paint = () => {

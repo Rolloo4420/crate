@@ -1,7 +1,9 @@
-import { $, esc, ic, dot, ib, btn, head, tabs, field, plural, uid, ask, toast, fmt } from '../ui.js';
+import { $, here, esc, ic, dot, ib, btn, head, tabs, field, plural, uid, ask, toast, fmt } from '../ui.js';
 import { S, moods, list, allMoods, saveThing, deleteMood, norm, start } from '../store.js';
 import { cover, fill, grid } from '../covers.js';
-import { go, back, render } from '../app.js';
+import { go, back, render, fail } from '../app.js';
+import { dragSort } from '../dragsort.js';
+import { wheelSheet } from '../wheel.js';
 
 const COLS = ['#f5c93f', '#fb8b34', '#f0483c', '#ff8fb0', '#d774ea', '#8d6bff', '#4f83ff', '#9fd4ff', '#3cc4a4', '#9ccc4a', '#a9724a', '#f1ece4'];
 const NAMES = ['yellow', 'orange', 'red', 'pink', 'violet', 'purple', 'blue', 'pale blue', 'teal', 'lime', 'brown', 'cream'];
@@ -16,13 +18,26 @@ function suggest(name, skip) {
   return { c: COLS[best], text: `Suggested: ${NAMES[best]}${fits ? ` suits ${name.trim()}${easy ? ' and ' + easy : ''}` : easy ? ' ' + easy : ''}.` };
 }
 
+/* The order here is the order everywhere: the tabs on the shelf, the filter and the sticker pickers. */
+let moving = false;
+async function setOrder(ids) { await start(); for (const [i, id] of ids.entries()) { const m = S.moods.get(id); if (m && m.order !== i) await saveThing('moods', { ...m, order: i }); } }
+
 export function main() {
+  if (moods().length < 2) moving = false; if (moving) return arrange();
   const n = new Map(); for (const r of S.records.values()) for (const m of allMoods(r)) n.set(m, (n.get(m) || 0) + 1);
   const have = new Set(moods().map(m => norm(m.name))), ideas = IDEAS.filter(([x]) => !have.has(norm(x))).slice(0, 4);
   return {
-    html: `<main class="page" style="gap:14px">${head('Moods', false, ib('plus', 'New mood', 'data-go="/mood/new"'))}<div>${moods().map(m => { const c = n.get(m.id) || 0, t = plural(c, 'record'); return `<div class="li mrow"><button type="button" class="all" data-go="/mood/${esc(m.id)}" aria-label="Edit ${esc(m.name)}"></button>${dot(m, 30)}<span class="grow b cut" style="font-size:14.5px">${esc(m.name)}</span>${c ? `<button type="button" class="num" data-go="/mood/${esc(m.id)}/records" aria-label="Show the ${t} with ${esc(m.name)}">${t}</button>` : `<span class="num">${t}</span>`}<span class="mut">${ic('next', 15)}</span></div>`; }).join('') || '<p class="mut">No moods yet. Add one to start sorting.</p>'}</div>
+    html: `<main class="page" style="gap:14px">${head('Moods', false, (moods().length > 1 ? '<button type="button" class="link" data-a="move">Rearrange</button>' : '') + ib('plus', 'New mood', 'data-go="/mood/new"'))}<div>${moods().map(m => { const c = n.get(m.id) || 0, t = plural(c, 'record'); return `<div class="li mrow"><button type="button" class="all" data-go="/mood/${esc(m.id)}" aria-label="Edit ${esc(m.name)}"></button>${dot(m, 30)}<span class="grow b cut" style="font-size:14.5px">${esc(m.name)}</span>${c ? `<button type="button" class="num" data-go="/mood/${esc(m.id)}/records" aria-label="Show the ${t} with ${esc(m.name)}">${t}</button>` : `<span class="num">${t}</span>`}<span class="mut">${ic('next', 15)}</span></div>`; }).join('') || '<p class="mut">No moods yet. Add one to start sorting.</p>'}</div>
     ${ideas.length ? `<div class="card"><span class="b" style="font-size:16px">Ideas for more moods</span><div class="wrap">${ideas.map(([x, c]) => `<button type="button" class="chip" data-a="idea" data-v="${x}" data-c="${c}">${dot({ id: x, name: x, color: c }, 17)}<span>${x}</span></button>`).join('')}</div></div>` : ''}</main>${tabs('Moods')}`,
-    acts: { idea: b => { seed = [b.dataset.v, b.dataset.c]; go('/mood/new'); } }
+    acts: { move: () => { moving = true; return render(); }, idea: b => { seed = [b.dataset.v, b.dataset.c]; go('/mood/new'); } }
+  };
+}
+function arrange() {
+  return {
+    html: `<main class="page" style="gap:14px">${head('Moods', false, btn('Done', 'done', 's', '', 'style="width:auto;min-height:44px;padding:0 20px"'))}<p class="mut sm" style="margin:-6px 0 -4px">Drag by the handles. Every page follows this order.</p><div id="mo">${moods().map(m => `<div class="li mrow mv" data-k="${esc(m.id)}">${dot(m, 30)}<span class="grow b cut" style="font-size:14.5px">${esc(m.name)}</span><button type="button" class="ib plain grip mut" aria-label="Move ${esc(m.name)}. Use the arrow keys.">${ic('drag')}</button></div>`).join('')}</div></main>${tabs('Moods')}`,
+    after: el => dragSort($('#mo', el), '.mv', '.grip', ids => setOrder(ids).catch(fail), true),
+    leave: () => { if (here() !== '/moods') moving = false; },
+    acts: { done: () => { moving = false; return render(); } }
   };
 }
 /* every record with this sticker, on the record itself or on one of its tracks */
@@ -40,14 +55,16 @@ export function edit({ id }) {
   const old = id === 'new' ? null : S.moods.get(id); if (id !== 'new' && !old) return null;
   const m = old ? { ...old } : { id: uid(), name: seed?.[0] || '', color: seed?.[1] || suggest('').c, order: Math.max(-1, ...moods().map(x => x.order)) + 1 }, picked = !!(old || seed); seed = null; let own = picked;
   const sample = list('records').find(r => r.photo && old && r.moods.includes(old.id)) || list('records').find(r => r.photo);
-  const cols = [...new Set([...COLS, m.color])];
-  const paint = el => { $('#pv', el).innerHTML = dot({ ...m, name: m.name || 'Mood' }, 54); el.querySelectorAll('.cols button').forEach(b => { const on = b.dataset.v === m.color; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); const s = suggest(m.name, m.id); $('#sg', el).innerHTML = `${dot({ id: 'sg', name: 'Suggested colour', color: s.c }, 24)}<span class="grow">${esc(s.text)}</span>`; $('#sg', el).dataset.v = s.c; };
+  let custom = COLS.includes(m.color) ? null : m.color; // a colour of their own stays in the row after trying another
+  const closest = c => { const n = moods().filter(x => x.id !== m.id).map(x => ({ x, d: dist(c, x.color) })).sort((a, b) => a.d - b.d)[0]; return n && n.d < 60 ? `Looks a lot like your ${n.x.name}` : n ? 'Easy to tell from your other stickers' : 'Your first sticker'; };
+  const paint = el => { if (!COLS.includes(m.color)) custom = m.color; const own_ = $('#own', el); own_.hidden = !custom; if (custom) { own_.dataset.v = custom; own_.style.background = custom; } $('#pv', el).innerHTML = dot({ ...m, name: m.name || 'Mood' }, 54); el.querySelectorAll('.cols [data-a=col]').forEach(b => { const on = b.dataset.v === m.color; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); const s = suggest(m.name, m.id); $('#sg', el).innerHTML = `${dot({ id: 'sg', name: 'Suggested colour', color: s.c }, 24)}<span class="grow">${esc(s.text)}</span>`; $('#sg', el).dataset.v = s.c; };
   return {
     html: `<main class="page foot1" style="gap:20px">${head(old ? 'Edit mood' : 'New mood', true)}<div class="col" style="align-items:center;gap:12px"><div class="cw" style="width:170px">${cover(sample?.id || '')}<div class="stk" id="pv" style="left:12px;bottom:12px"></div></div><span class="mut sm">How it looks on a sleeve</span></div>
-    ${field('Name', 'mn', m.name, 'maxlength="24" placeholder="Dreamy"')}<div class="lab">Sticker colour</div><div class="cols">${cols.map(c => `<button type="button" data-a="col" data-v="${esc(c)}" aria-label="${NAMES[COLS.indexOf(c)] || 'Current colour'}" style="background:${esc(c)}"></button>`).join('')}</div>
+    ${field('Name', 'mn', m.name, 'maxlength="24" placeholder="Dreamy"')}<div class="lab">Sticker colour</div><div class="cols">${COLS.map(c => `<button type="button" data-a="col" data-v="${esc(c)}" aria-label="${NAMES[COLS.indexOf(c)]}" style="background:${c}"></button>`).join('')}<button type="button" data-a="col" id="own" aria-label="Your own colour" hidden></button><button type="button" class="allc" data-a="wheel"><i>${ic('plus', 14)}</i><span>All colours</span></button></div>
     <button type="button" class="card h" id="sg" data-a="use" style="align-items:center"></button>${old ? btn('Delete this mood', 'del', 'none', 'trash') : ''}</main><div class="foot">${btn('Save mood', 'save')}</div>`,
     after: el => { fill(el); paint(el); $('#mn', el).oninput = e => { m.name = e.target.value; if (!own) m.color = suggest(m.name, m.id).c; paint(el); }; },
     acts: {
+      wheel: () => wheelSheet(m, closest, c => { own = true; m.color = c; paint($('#app')); }),
       col: b => { own = true; m.color = b.dataset.v; paint($('#app')); }, use: b => { own = true; m.color = b.dataset.v; paint($('#app')); },
       save: async () => { m.name = m.name.trim(); if (!m.name) { $('#mn').focus(); return toast('Give the mood a name first.'); } if (moods().some(x => x.id !== m.id && norm(x.name) === norm(m.name))) return toast('You already have a mood with that name.'); await start(); await saveThing('moods', m); back('/moods'); },
       del: async () => { const n = list('records').filter(r => allMoods(r).has(m.id)).length; if (!await ask(`Delete ${esc(m.name)}?`, n ? `Its sticker comes off ${plural(n, 'record')}. The records stay.` : 'No records use it.', 'Delete it', true)) return; await deleteMood(m.id); back('/moods'); }

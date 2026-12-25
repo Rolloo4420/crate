@@ -1,4 +1,4 @@
-export const VERSION = '2.7.2';
+export const VERSION = '2.8.0';
 // One Google sign-in id for the whole app, made for free in Google Cloud.
 // It is public by design (not a secret). Drive backup stays hidden until it is filled in.
 export const GOOGLE_CLIENT_ID = '';
