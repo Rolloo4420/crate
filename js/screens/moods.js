@@ -58,6 +58,15 @@ export function edit({ id }) {
   let custom = COLS.includes(m.color) ? null : m.color; // a colour of their own stays in the row after trying another
   const closest = c => { const n = moods().filter(x => x.id !== m.id).map(x => ({ x, d: dist(c, x.color) })).sort((a, b) => a.d - b.d)[0]; return n && n.d < 60 ? `Looks a lot like your ${n.x.name}` : n ? 'Easy to tell from your other stickers' : 'Your first sticker'; };
   const paint = el => { if (!COLS.includes(m.color)) custom = m.color; const own_ = $('#own', el); own_.hidden = !custom; if (custom) { own_.dataset.v = custom; own_.style.background = custom; } $('#pv', el).innerHTML = dot({ ...m, name: m.name || 'Mood' }, 54); el.querySelectorAll('.cols [data-a=col]').forEach(b => { const on = b.dataset.v === m.color; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); const s = suggest(m.name, m.id); $('#sg', el).innerHTML = `${dot({ id: 'sg', name: 'Suggested colour', color: s.c }, 24)}<span class="grow">${esc(s.text)}</span>`; $('#sg', el).dataset.v = s.c; };
+  /* A changed mood is kept however the page is left, not only by Save: a new colour used to be lost without a word. */
+  let done = false;
+  const keepIt = () => {
+    if (done || !old || S.moods.get(old.id) !== old) return; done = true;
+    const name = m.name.trim(), x = { ...m, name: name && !moods().some(y => y.id !== m.id && norm(y.name) === norm(name)) ? name : old.name };
+    if (x.name === old.name && x.color === old.color) return;
+    S.moods.set(x.id, x); // at once, because the next page is drawn before the saving has finished
+    saveThing('moods', x).then(() => toast(`${x.name} saved`, 'Undo', () => saveThing('moods', { ...old }).then(() => /^\/($|moods|records?\/|mood\/)/.test(here()) && render()).catch(fail))).catch(fail);
+  };
   return {
     html: `<main class="page foot1" style="gap:20px">${head(old ? 'Edit mood' : 'New mood', true)}<div class="col" style="align-items:center;gap:12px"><div class="cw" style="width:170px">${cover(sample?.id || '')}<div class="stk" id="pv" style="left:12px;bottom:12px"></div></div><span class="mut sm">How it looks on a sleeve</span></div>
     ${field('Name', 'mn', m.name, 'maxlength="24" placeholder="Dreamy"')}<div class="lab">Sticker colour</div><div class="cols">${COLS.map(c => `<button type="button" data-a="col" data-v="${esc(c)}" aria-label="${NAMES[COLS.indexOf(c)]}" style="background:${c}"></button>`).join('')}<button type="button" data-a="col" id="own" aria-label="Your own colour" hidden></button><button type="button" class="allc" data-a="wheel"><i>${ic('plus', 14)}</i><span>All colours</span></button></div>
@@ -66,8 +75,8 @@ export function edit({ id }) {
     acts: {
       wheel: () => wheelSheet(m, closest, c => { own = true; m.color = c; paint($('#app')); }),
       col: b => { own = true; m.color = b.dataset.v; paint($('#app')); }, use: b => { own = true; m.color = b.dataset.v; paint($('#app')); },
-      save: async () => { m.name = m.name.trim(); if (!m.name) { $('#mn').focus(); return toast('Give the mood a name first.'); } if (moods().some(x => x.id !== m.id && norm(x.name) === norm(m.name))) return toast('You already have a mood with that name.'); await start(); await saveThing('moods', m); back('/moods'); },
-      del: async () => { const n = list('records').filter(r => allMoods(r).has(m.id)).length; if (!await ask(`Delete ${esc(m.name)}?`, n ? `Its sticker comes off ${plural(n, 'record')}. The records stay.` : 'No records use it.', 'Delete it', true)) return; await deleteMood(m.id); back('/moods'); }
-    }
+      save: async () => { m.name = m.name.trim(); if (!m.name) { $('#mn').focus(); return toast('Give the mood a name first.'); } if (moods().some(x => x.id !== m.id && norm(x.name) === norm(m.name))) return toast('You already have a mood with that name.'); await start(); await saveThing('moods', m); done = true; back('/moods'); },
+      del: async () => { const n = list('records').filter(r => allMoods(r).has(m.id)).length; if (!await ask(`Delete ${esc(m.name)}?`, n ? `Its sticker comes off ${plural(n, 'record')}. The records stay.` : 'No records use it.', 'Delete it', true)) return; await deleteMood(m.id); done = true; back('/moods'); }
+    }, leave: keepIt
   };
 }

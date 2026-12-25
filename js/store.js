@@ -201,6 +201,8 @@ export async function clearShelves(records = true) {
   await setting({ split: null, shelf: null });
 }
 export const shelfRecords = id => list('records').filter(r => r.shelf === id);
+/* a shelf that was split off by mood follows the colour its mood has now */
+export const shelfColor = s => (S.set.split === 'mood' && S.moods.get(s.key)?.color) || s.color;
 export const shelves = () => list('shelves').sort((a, b) => a.order - b.order);
 
 /* health */
