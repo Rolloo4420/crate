@@ -18,7 +18,7 @@ function suggest(name, skip) {
   return { c: COLS[best], text: `Suggested: ${NAMES[best]}${fits ? ` suits ${name.trim()}${easy ? ' and ' + easy : ''}` : easy ? ' ' + easy : ''}.` };
 }
 
-/* The order here is the order everywhere: the tabs on the shelf, the filter and the sticker pickers. */
+/* The order here is the order everywhere, except for the tabs on the shelf, which go from A to Z. */
 let moving = false;
 async function setOrder(ids) { await start(); for (const [i, id] of ids.entries()) { const m = S.moods.get(id); if (m && m.order !== i) await saveThing('moods', { ...m, order: i }); } }
 
@@ -34,7 +34,7 @@ export function main() {
 }
 function arrange() {
   return {
-    html: `<main class="page" style="gap:14px">${head('Moods', false, btn('Done', 'done', 's', '', 'style="width:auto;min-height:44px;padding:0 20px"'))}<p class="mut sm" style="margin:-6px 0 -4px">Drag by the handles. Every page follows this order.</p><div id="mo">${moods().map(m => `<div class="li mrow mv" data-k="${esc(m.id)}">${dot(m, 30)}<span class="grow b cut" style="font-size:14.5px">${esc(m.name)}</span><button type="button" class="ib plain grip mut" aria-label="Move ${esc(m.name)}. Use the arrow keys.">${ic('drag')}</button></div>`).join('')}</div></main>${tabs('Moods')}`,
+    html: `<main class="page" style="gap:14px">${head('Moods', false, btn('Done', 'done', 's', '', 'style="width:auto;min-height:44px;padding:0 20px"'))}<p class="mut sm" style="margin:-6px 0 -4px">Drag by the handles. The tabs on the Shelf stay in A to Z order.</p><div id="mo">${moods().map(m => `<div class="li mrow mv" data-k="${esc(m.id)}">${dot(m, 30)}<span class="grow b cut" style="font-size:14.5px">${esc(m.name)}</span><button type="button" class="ib plain grip mut" aria-label="Move ${esc(m.name)}. Use the arrow keys.">${ic('drag')}</button></div>`).join('')}</div></main>${tabs('Moods')}`,
     after: el => dragSort($('#mo', el), '.mv', '.grip', ids => setOrder(ids).catch(fail), true),
     leave: () => { if (here() !== '/moods') moving = false; },
     acts: { done: () => { moving = false; return render(); } }
