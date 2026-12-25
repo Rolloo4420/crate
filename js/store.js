@@ -7,7 +7,8 @@ export const DEFAULT_MOODS = [['warm', 'Warm-up', '#efc64a'], ['deep', 'Deep', '
 export const S = { records: new Map(), moods: new Map(), crates: new Map(), shelves: new Map(), pairs: new Map(), dels: {}, set: {} };
 export const list = k => [...S[k].values()];
 export const moods = () => list('moods').sort((a, b) => a.order - b.order);
-export const M = ids => (ids || []).map(i => S.moods.get(i)).filter(Boolean);
+/* always in the order set on the Moods page, so stickers line up the same way on every record */
+export const M = ids => (ids || []).map(i => S.moods.get(i)).filter(Boolean).sort((a, b) => a.order - b.order);
 
 let rev = 0; export const revision = () => rev; const changed = () => { rev++; cache.clear(); window.dispatchEvent(new Event('crate-change')); };
 

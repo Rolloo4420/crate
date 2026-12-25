@@ -1,5 +1,4 @@
 import { errorText, $, $$, plural, here, view, esc, ic, dot, ib, btn, head, field, seg, li, toast, uid, ask, closeSheet, openSheet, sheetHead } from '../ui.js';
-import { dragSort } from '../dragsort.js';
 import * as db from '../db.js';
 import { S, blank, newTrack, saveRecord, sides, sideOf, cleanBpm, moods, thumbBlob, photoBlob, norm, list, M, matchesOf } from '../store.js';
 import { makePhoto, loadImage, sharp } from '../photo.js';
@@ -24,9 +23,7 @@ export const hasDraft = () => N?.at && (N.pic || N.rec.title) ? N.at : null;
 const drop = async () => { const n = D?.isNew; if (n) N = null; else E = null; use(null); if (n) await db.del('kv', 'draft').catch(() => { }); };
 const setPic = b => { if (picURL) URL.revokeObjectURL(picURL); picURL = b ? URL.createObjectURL(b) : null; };
 const startNew = () => { N = { rec: blank(), pic: null, isNew: true }; };
-const myCover = (w, s, corners) => { if (D.pic && !picURL) setPic(D.pic.photo); return `<div class="cw" style="width:${w}px">${picURL ? `<div class="cov"><img class="in-view" alt="Sleeve photo" src="${picURL}"></div>` : cover(D.rec)}${s ? onCover(D.rec.moods, s, 5, D.rec.corner) : ''}${corners ? cornerButtons() : ''}</div>`; };
-/* the three corners stickers can sit in; the top right belongs to the BPM */
-const cornerButtons = () => [['', 'Bottom left'], ['tl', 'Top left'], ['br', 'Bottom right']].map(([v, n]) => { const on = (D.rec.corner || '') === v; return `<button type="button" class="cnr ${v} ${on ? 'on' : ''}" aria-pressed="${on}" aria-label="Stickers ${n.toLowerCase()}" data-a="cnr" data-v="${v}"></button>`; }).join('');
+const myCover = (w, s) => { if (D.pic && !picURL) setPic(D.pic.photo); return `<div class="cw" style="width:${w}px">${picURL ? `<div class="cov"><img class="in-view" alt="Sleeve photo" src="${picURL}"></div>` : cover(D.rec)}${s ? onCover(D.rec.moods, s, 5) : ''}</div>`; };
 
 const TIP = { sleeve: 'Line up the sleeve inside the corners', label: 'Take a photo of the round label in the middle of the record. Crate reads the words on it and shows records that match.', code: 'Point at the barcode on the back' };
 /* mode stays as it was left, because records are often added one after another. label is what was read from the last label photo. */
@@ -360,23 +357,20 @@ function rescanTrack(r, t, isNew) {
 }
 function stickerScreen(isNew) {
   const r = D.rec; if (tid && !r.tracks.some(t => t.id === tid)) tid = null;
-  const named = r.tracks.filter(t => t.title.trim()), tr = r.tracks.find(t => t.id === tid), on = (tr || r).moods, worn = M(on);
-  const again = async () => { const y = view().scrollTop, k = document.activeElement?.dataset.k; await render(); view().scrollTop = y; if (k) $(`#wo [data-k="${CSS.escape(k)}"]`)?.focus({ preventScroll: true }); keep('/add/stickers'); };
+  const named = r.tracks.filter(t => t.title.trim()), tr = r.tracks.find(t => t.id === tid), on = (tr || r).moods;
   const save = async () => { const x = await saveRecord(r, D.pic); await drop(); tid = null; return x; };
   return {
-    html: `<main class="page ${isNew ? 'foot2' : 'foot1'}" style="gap:18px">${head(tr ? 'Track' : 'Stickers', true)}${tr ? `<div class="row" style="gap:16px">${myCover(84, 18)}<div class="col grow" style="min-width:0"><span class="fam" style="font-size:22px;overflow-wrap:anywhere">${esc(tr.title)}</span><span class="mut cut">${esc([tr.pos, r.artist].filter(Boolean).join(', '))}</span></div></div>` : `<div style="display:flex;justify-content:center">${myCover(200, 38, worn.length)}</div>${worn.length ? '<p class="mut sm center" style="margin:-6px 0">Tap a corner to move the stickers there</p>' : ''}`}
+    html: `<main class="page ${isNew ? 'foot2' : 'foot1'}" style="gap:18px">${head(tr ? 'Track' : 'Stickers', true)}${tr ? `<div class="row" style="gap:16px">${myCover(84, 18)}<div class="col grow" style="min-width:0"><span class="fam" style="font-size:22px;overflow-wrap:anywhere">${esc(tr.title)}</span><span class="mut cut">${esc([tr.pos, r.artist].filter(Boolean).join(', '))}</span></div></div>` : `<div style="display:flex;justify-content:center">${myCover(200, 38)}</div>${on.length ? '<p class="mut sm center" style="margin:-6px 0">Order and corner are the same on every record. Change them in Moods, Rearrange.</p>' : ''}`}
     ${isNew ? `<div class="col center" style="gap:2px;align-items:center;margin:-6px 0"><span class="fam" style="font-size:20px;overflow-wrap:anywhere">${esc(r.title)}</span><span class="mut">${esc(r.artist)}</span><button type="button" class="link sm" data-go="/add/details">Check or change the details</button></div>` : ''}
     ${named.length ? seg([['rec', 'Whole record'], ['track', 'One track']], tr ? 'track' : 'rec', 'mode') : ''}
     ${tr ? `<div class="chips">${named.map(t => `<button type="button" class="chip ${t.id === tid ? 'on' : ''}" data-a="tr" data-v="${esc(t.id)}" aria-pressed="${t.id === tid}"><b>${esc(t.pos)}</b><span style="max-width:170px">${esc(t.title)}</span>${M(t.moods).map(m => dot(m, 14)).join('')}</button>`).join('')}</div>` : ''}
     ${tr ? trackInfo(tr) : ''}
-    ${worn.length > 1 ? `<div class="card" style="gap:10px;padding:14px 16px"><span class="mut sm">${tr ? 'Drag to change the order' : 'Drag to change the order on the cover'}</span><div class="wrap" id="wo">${worn.map(m => `<button type="button" class="chip mvc" data-k="${esc(m.id)}" aria-label="Move ${esc(m.name)}. Use the arrow keys.">${dot(m, 20)}<span>${esc(m.name)}</span></button>`).join('')}</div></div>` : ''}
     <div class="row"><h2 class="grow">${tr ? 'Mood stickers' : 'Your moods'}</h2><button type="button" class="link" data-a="new">New mood</button></div>
     <div class="mg ${tr ? 'mini' : ''}">${moods().map(m => `<button type="button" class="${on.includes(m.id) ? 'on' : ''}" aria-pressed="${on.includes(m.id)}" data-a="m" data-v="${esc(m.id)}">${dot(m, tr ? 26 : 44)}<span>${esc(m.name)}</span></button>`).join('')}</div>${tr ? `<div class="field"><label for="nt">Your note on this track</label><textarea class="in" id="nt" rows="3" maxlength="2000" placeholder="Like: long intro, mix out before the break">${esc(tr.note || '')}</textarea><span class="mut sm">Saved as you type</span></div>` : ''}</main>
     <div class="foot">${isNew ? btn('Save to shelf', 'save') + btn('Save and add another', 'again', 'ghost') : btn('Save', 'save')}</div>`,
-    after: el => { fill(el); const wo = $('#wo', el); if (wo) dragSort(wo, '.mvc', '.mvc', ids => { (tr || r).moods = ids; again(); }); const nt = $('#nt', el); if (nt) nt.oninput = () => { if (nt.value.trim()) tr.note = nt.value; else delete tr.note; clearTimeout(noteT); noteT = setTimeout(() => saveNote(r, isNew), 500); }; $('.chip.on', el)?.scrollIntoView({ block: 'nearest', inline: 'center' }); },
+    after: el => { fill(el); const nt = $('#nt', el); if (nt) nt.oninput = () => { if (nt.value.trim()) tr.note = nt.value; else delete tr.note; clearTimeout(noteT); noteT = setTimeout(() => saveNote(r, isNew), 500); }; $('.chip.on', el)?.scrollIntoView({ block: 'nearest', inline: 'center' }); },
     leave: () => { clearTimeout(noteT); if (tr) saveNote(r, isNew); },
     acts: {
-      cnr: b => { if (b.dataset.v) r.corner = b.dataset.v; else delete r.corner; return again(); },
       mix: b => pairSheet(r.id, b.dataset.v), re: () => rescanTrack(r, tr, isNew), tap: () => tapSheet(tr.pos, tr.title, bpm => setValues(r, tr, { bpm }, 'tap', isNew)), type: () => typeValues(r, tr, isNew),
       m: async b => { const o = tr || r, v = b.dataset.v; o.moods = o.moods.includes(v) ? o.moods.filter(x => x !== v) : [...o.moods, v]; const y = view().scrollTop, tile = () => $(`.mg [data-v="${CSS.escape(v)}"]`), was = tile().getBoundingClientRect().top; await render(); view().scrollTop = y; const x = tile(); if (x) { view().scrollTop += x.getBoundingClientRect().top - was; x.focus({ preventScroll: true }); } /* the tile stays under the finger when the box above it grows */ keep('/add/stickers'); },
       mode: b => { tid = b.dataset.v === 'track' ? named[0].id : null; render(); }, tr: b => { tid = b.dataset.v; render(); }, new: () => { keep('/add/stickers'); go('/mood/new'); },

@@ -1,6 +1,6 @@
 import { $, here, esc, ic, dot, ib, btn, head, tabs, field, plural, uid, ask, toast, fmt } from '../ui.js';
-import { S, moods, list, allMoods, saveThing, deleteMood, norm, start } from '../store.js';
-import { cover, fill, grid } from '../covers.js';
+import { S, moods, list, allMoods, saveThing, deleteMood, setting, norm, start } from '../store.js';
+import { cover, fill, grid, stickers } from '../covers.js';
 import { go, back, render, fail } from '../app.js';
 import { dragSort } from '../dragsort.js';
 import { wheelSheet } from '../wheel.js';
@@ -32,12 +32,15 @@ export function main() {
     acts: { move: () => { moving = true; return render(); }, idea: b => { seed = [b.dataset.v, b.dataset.c]; go('/mood/new'); } }
   };
 }
+/* the three corners stickers can sit in; the top right belongs to the BPM */
+const corners = () => [['', 'Bottom left'], ['tl', 'Top left'], ['br', 'Bottom right']].map(([v, n]) => { const on = (S.set.corner || '') === v; return `<button type="button" class="cnr ${v} ${on ? 'on' : ''}" aria-pressed="${on}" aria-label="Stickers ${n.toLowerCase()} on every record" data-a="cnr" data-v="${v}"></button>`; }).join('');
 function arrange() {
+  const sample = list('records').filter(r => r.photo).sort((a, b) => b.added - a.added)[0], pv = () => `${cover(sample || '')}${stickers(moods().slice(0, 3).map(m => m.id), 38, 3)}${corners()}`, show = () => { const el = $('#cv'); if (el) { el.innerHTML = pv(); fill(el); } };
   return {
-    html: `<main class="page" style="gap:14px">${head('Moods', false, btn('Done', 'done', 's', '', 'style="width:auto;min-height:44px;padding:0 20px"'))}<p class="mut sm" style="margin:-6px 0 -4px">Drag by the handles. The tabs on the Shelf stay in A to Z order.</p><div id="mo">${moods().map(m => `<div class="li mrow mv" data-k="${esc(m.id)}">${dot(m, 30)}<span class="grow b cut" style="font-size:14.5px">${esc(m.name)}</span><button type="button" class="ib plain grip mut" aria-label="Move ${esc(m.name)}. Use the arrow keys.">${ic('drag')}</button></div>`).join('')}</div></main>${tabs('Moods')}`,
-    after: el => dragSort($('#mo', el), '.mv', '.grip', ids => setOrder(ids).catch(fail), true),
+    html: `<main class="page" style="gap:14px">${head('Moods', false, btn('Done', 'done', 's', '', 'style="width:auto;min-height:44px;padding:0 20px"'))}<p class="mut sm" style="margin:-6px 0 -4px">This applies to every record.</p><div class="cw" id="cv" style="width:200px;align-self:center">${pv()}</div><p class="mut sm center" style="margin:-4px 0">Tap a corner to move the stickers there</p><p class="mut sm" style="margin:0 0 -4px">Drag by the handles to change the order. The tabs on the Shelf stay in A to Z order.</p><div id="mo">${moods().map(m => `<div class="li mrow mv" data-k="${esc(m.id)}">${dot(m, 30)}<span class="grow b cut" style="font-size:14.5px">${esc(m.name)}</span><button type="button" class="ib plain grip mut" aria-label="Move ${esc(m.name)}. Use the arrow keys.">${ic('drag')}</button></div>`).join('')}</div></main>${tabs('Moods')}`,
+    after: el => { fill(el); dragSort($('#mo', el), '.mv', '.grip', ids => setOrder(ids).then(show).catch(fail), true); },
     leave: () => { if (here() !== '/moods') moving = false; },
-    acts: { done: () => { moving = false; return render(); } }
+    acts: { cnr: async b => { const v = b.dataset.v; await setting({ corner: v }); await setting({ meta: Date.now() }); show(); $(`#cv [data-v="${v}"]`)?.focus({ preventScroll: true }); }, done: () => { moving = false; return render(); } }
   };
 }
 /* every record with this sticker, on the record itself or on one of its tracks */

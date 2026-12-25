@@ -73,7 +73,7 @@ export function main({ id }) {
   const line = [r.label, r.year].filter(Boolean).join(', '), src = siteName(r.ref?.src) || 'this page';
   return {
     keep: true,
-    html: `<div class="pin">${ib('back', 'Back', 'data-back')}<span class="t cut" aria-hidden="true">${esc(r.title || 'Untitled')}</span>${ib('edit', 'Edit record', `data-go="/edit/${esc(id)}"`)}</div><div class="hero"><div class="sleeve">${vinyl}${cover(r)}${stickers(r.moods, 34, 5, r.corner)}</div></div>
+    html: `<div class="pin">${ib('back', 'Back', 'data-back')}<span class="t cut" aria-hidden="true">${esc(r.title || 'Untitled')}</span>${ib('edit', 'Edit record', `data-go="/edit/${esc(id)}"`)}</div><div class="hero"><div class="sleeve">${vinyl}${cover(r)}${stickers(r.moods, 34, 5)}</div></div>
     <main class="page" style="padding-top:18px;gap:4px"><h1 style="font-size:28px;overflow-wrap:anywhere">${esc(r.title || (r.todo ? 'Needs info' : 'Untitled'))}</h1><p class="mut">${[esc(r.artist), esc(line)].filter(Boolean).join('. ')}</p>
     ${[r.genre, r.cat].some(Boolean) ? `<p class="mut sm">${esc([r.genre, r.cat].filter(Boolean).join(', '))}</p>` : ''}
     ${r.todo ? `<div style="margin-top:12px">${btn('Fill in the info', 'fill', 's', 'search')}</div>` : ''}<div class="row" style="gap:10px;margin:12px 0 10px">${btn('Add to crate', 'crate', r.todo ? 'ghost s' : 's', 'crate')}${btn('Stickers', 'st', 'ghost s', 'mood')}</div><div class="row" style="gap:10px">${btn('Mix next', 'next', 'ghost s', 'pair')}${btn('Rescan', 'scan', 'ghost s', 'search')}</div>
