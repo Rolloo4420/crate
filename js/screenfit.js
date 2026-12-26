@@ -3,8 +3,11 @@
 const $ = id => document.getElementById(id), root = document.documentElement;
 const home = () => navigator.standalone === true || matchMedia('(display-mode:standalone)').matches;
 const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) && !/^(range|checkbox|radio|file|button)$/.test(document.activeElement.type);
+/* Zoomed in with two fingers, iPhone reports a smaller window and a moved page. That is not the keyboard's doing, so it must be left alone. */
+const zoomed = () => (window.visualViewport?.scale || 1) > 1.02;
 let tallest = innerHeight, wide = innerWidth, tried = 0;
 export function refit() {
+  if (zoomed()) return;
   if (innerWidth !== wide) { wide = innerWidth; tallest = innerHeight; tried = 0; }
   tallest = Math.max(tallest, innerHeight);
   if (typing() || document.hidden) return;

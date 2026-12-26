@@ -42,7 +42,7 @@ const soundcloud = method => document.querySelector('#pl iframe')?.contentWindow
 export const pausePlayer = () => { tv.pause(); soundcloud('pause'); };
 export const resumePlayer = () => { tv.resume(); soundcloud('play'); };
 
-const YT = 'https://www.youtube.com', SILENT = 9000, LATE = 12000, STUCK = 4000, DEAD = 15000; // DEAD: a player that has not answered by then never will
+const YT = 'https://www.youtube.com', SILENT = 9000, LATE = 12000, STUCK = 12000, DEAD = 15000; // DEAD: a player that has not answered by then never will
 const WHY = { 101: 'The owner of this video does not let it play inside other apps.', 150: 'The owner of this video does not let it play inside other apps.', 100: 'This video is gone or private.', 2: 'This video is gone or private.' };
 const slow = () => navigator.onLine === false ? 'You are offline, so the video cannot load.' : 'YouTube is slow to start here. Crate keeps trying, or open it in YouTube.';
 export const tv = {
@@ -84,10 +84,11 @@ later(SILENT, () => { if (!this.ready) this.say('error', slow()); }), later(LATE
   },
   say(what, text) { if (this.box) this.tell?.(what, text); },
   /* When a request for the video gets lost, YouTube's player waits for it for ever, on a fine connection too. So when it says that it is
-     loading while nothing at all moves, it is told to fetch the video again, from the same second. Twice at most for each stop. */
+     loading while nothing at all moves, it is told to fetch the video again, from the same second. Twice at most for each stop.
+     Never early: a slow answer looks the same as a lost one, and asking again starts the wait over. At 4 seconds this doubled it (2.9.1). */
   watch() {
     if (!this.box || !this.ready || this.bad || this.state !== 3 || this.seen !== this.id || document.hidden || navigator.onLine === false) return void (this.moved = Date.now());
-    if (this.tries >= 2 || Date.now() - this.moved < STUCK + this.tries * 2000) return;
+    if (this.tries >= 2 || Date.now() - this.moved < STUCK + this.tries * 8000) return;
     this.tries++; this.moved = Date.now(); this.stalls++; const at = Math.floor(this.pos || this.from || 0); this.run('loadVideoById', this.id, at);
   },
   /* The player stays out of sight until it holds the right video. Until then the page shows the video's picture. */
