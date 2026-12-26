@@ -1,6 +1,6 @@
 /* Mix next: a panel that slides in from the right, only when asked for, with what mixes well after a track. */
 import { keyTag } from '../keyshow.js';
-import { $, esc, ic, openSheet, closeSheet, btn } from '../ui.js';
+import { $, esc, ic, openSheet, closeSheet, still, btn } from '../ui.js';
 import { S, M, setting } from '../store.js';
 import { small, dots, fill } from '../covers.js';
 import { suggest, moodsOf, pitch, REACH } from '../mix.js';
@@ -65,7 +65,7 @@ export function underVideo(s, player) {
   const place = () => {
     if ($('#upright')?.offsetHeight) return; // the phone was only tilted: the music plays on
     const y = Math.round(video.getBoundingClientRect().bottom), room = innerHeight - y >= ROOM;
-    veil.classList.toggle('under', room); veil.style.top = room ? y + 'px' : '';
+    veil.classList.toggle('under', room); still(true, room); veil.style.top = room ? y + 'px' : '';
     /* no room under the video, for example in a split screen: the panel takes the whole screen and the video waits */
     if (!room && !held) { held = true; player?.pause(); } else if (room && held) { held = false; player?.resume(); }
   };

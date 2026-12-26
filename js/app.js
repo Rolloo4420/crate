@@ -64,7 +64,16 @@ function strayTap(e) {
   const on = here() + (sheetState.acts ? ' panel' : ''), stray = e.timeStamp - tap.t < 300 && on !== tap.on && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 30;
   if (!stray) tap = { t: e.timeStamp, x: e.clientX, y: e.clientY, on }; return stray;
 }
-document.addEventListener('click', e => { if (strayTap(e)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+let clicked = 0;
+document.addEventListener('click', e => { clicked = Date.now(); if (strayTap(e)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+/* A finger that comes down and up again on a button of a panel is a press, also when the phone sends no click for it. */
+let down = null;
+document.addEventListener('touchstart', e => { const p = e.touches[0], b = e.touches.length === 1 && e.target.closest?.('#layer button'); down = b ? { b, x: p.clientX, y: p.clientY, t: Date.now() } : null; }, { capture: true, passive: true });
+document.addEventListener('touchend', e => {
+  const d = down, p = e.changedTouches[0], now = Date.now(); down = null; if (!d || now - d.t > 700 || Math.hypot(p.clientX - d.x, p.clientY - d.y) > 10) return;
+  setTimeout(() => { if (clicked < now && d.b.isConnected && !d.b.disabled && !document.hidden) d.b.click(); }, 450);
+}, { capture: true, passive: true });
+document.addEventListener('touchcancel', () => { down = null; }, { capture: true, passive: true });
 document.addEventListener('click', async e => {
   const veil = e.target.matches?.('[data-veil]'), c = e.target.closest('[data-close]'); if (veil || c) return closeSheet();
   const b = e.target.closest('[data-a],[data-go],[data-back]'); if (!b || b.disabled) return;

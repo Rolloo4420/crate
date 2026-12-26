@@ -101,16 +101,21 @@ swipe($('#toast'));
 
 /* bottom sheet, tied to the phone's back button */
 export const sheetState = { acts: null, popping: null, from: null, onClose: null };
+/* Switches off what lies behind a panel. A panel under the video leaves the video and the Back button alone: they are in plain sight, so
+   they must work. An iPhone also once stopped taking any taps while the player was switched off and its video ended (Rami, 26 Dec 2026). */
+export function still(on, video) {
+  $('#shell').inert = on && !video; for (const s of ['#pg', '#dock', '#tabs']) { const e = $(s); if (e) e.inert = !!(on && video); }
+}
 export function openSheet(html, acts = {}, after, onClose) {
   const l = $('#layer'), fresh = !sheetState.acts;
   l.innerHTML = `<div class="veil" data-veil><div class="sheet" role="dialog" aria-modal="true" tabindex="-1">${html}</div></div>`;
   sheetState.acts = acts; sheetState.onClose = onClose || null;
-  if (fresh) { sheetState.from = document.activeElement; history.pushState({ ...history.state, sheet: 1 }, ''); $('#shell').inert = true; }
+  if (fresh) { sheetState.from = document.activeElement; history.pushState({ ...history.state, sheet: 1 }, ''); still(true); }
   const s = $('.sheet', l); after?.(s); (s.querySelector('[autofocus]') || s).focus({ preventScroll: true });
   return s;
 }
 export function dropSheet() {
-  $('#layer').innerHTML = ''; $('#shell').inert = false;
+  $('#layer').innerHTML = ''; still(false);
   const c = sheetState.onClose; sheetState.acts = null; sheetState.onClose = null; c?.();
   sheetState.from?.isConnected && sheetState.from.focus({ preventScroll: true });
 }

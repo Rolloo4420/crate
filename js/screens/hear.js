@@ -25,10 +25,12 @@ export const prepared = (id, tid) => { if (ready && (ready.id !== id || ready.ti
 
 export function hearSheet(id, tid, player, changed) {
   const track = () => S.records.get(id)?.tracks.find(x => x.id === tid), t = track(); if (!t) return;
-  let ctx, stream, chunks = [], count = 0, on = false, dead = false, done, got = null, lock, art;
+  let ctx, node, stream, chunks = [], count = 0, on = false, dead = false, done, got = null, lock, art;
   const video = t.link?.type === 'yt', silent = () => video && !tv.playing;
+  /* first quiet, then unplugged, and only then closed: closing sound work that is still running can hang a browser */
+  const shut = () => { const c = ctx, n = node; node = null; if (!c) return; if (n) { n.port.onmessage = null; try { n.disconnect(); } catch { } } c.suspend().catch(() => { }); setTimeout(() => c.close().catch(() => { }), 400); };
   const off = () => {
-    const was = !!stream; on = false; stream?.getTracks().forEach(x => x.stop()); stream = null; ctx?.close().catch(() => { }); ctx = null; lock?.release?.().catch(() => { }); lock = null;
+    const was = !!stream; on = false; stream?.getTracks().forEach(x => x.stop()); stream = null; shut(); ctx = null; lock?.release?.().catch(() => { }); lock = null;
     if (was) { session('playback'); setTimeout(() => { if (!stream) session('auto'); }, 1200); }
   };
   const show = (head, body, foot) => { if (dead) return; $('.hears h2').textContent = head; $('#hd').hidden = !body.includes('id="ha"'); $('#hb').innerHTML = body; $('#hf').innerHTML = foot; };
@@ -43,7 +45,7 @@ export function hearSheet(id, tid, player, changed) {
       const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
       if (dead || ctx !== mine) { s.getTracks().forEach(x => x.stop()); return; } stream = s;
       await ctx.audioWorklet.addModule('js/mic-worklet.js'); if (ctx?.state !== 'running') await ctx?.resume(); if (dead || ctx !== mine) return;
-      const n = new AudioWorkletNode(ctx, 'tap'), z = ctx.createGain(); z.gain.value = 0; ctx.createMediaStreamSource(s).connect(n).connect(z).connect(ctx.destination);
+      const n = node = new AudioWorkletNode(ctx, 'tap'), z = ctx.createGain(); z.gain.value = 0; ctx.createMediaStreamSource(s).connect(n).connect(z).connect(ctx.destination);
       s.getAudioTracks()[0].onended = () => { if (on) oops('Listening stopped', 'Another app or a call took the microphone.'); };
       on = true; navigator.wakeLock?.request('screen').then(l => { if (on) lock = l; else l.release(); }, () => { });
       let said = '', nudged = false; const began = Date.now();
