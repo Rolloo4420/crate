@@ -119,6 +119,8 @@ export function closeSheet() {
   dropSheet();
   return new Promise(r => { sheetState.popping = r; history.back(); });
 }
+/* Brings the chosen chip into view by moving its row alone. scrollIntoView would push a panel that is still sliding in to the side as well. */
+export const showChip = el => { const c = $('.chip.on', el), x = c?.closest('.chips'); if (x) x.scrollLeft = c.offsetLeft - x.offsetLeft - (x.clientWidth - c.offsetWidth) / 2; };
 export const sheetHead = t => `<div class="row"><h2 class="grow">${t}</h2>${ib('x', 'Close', 'data-close')}</div>`;
 export function ask(title, body, ok, danger) {
   return new Promise(res => {

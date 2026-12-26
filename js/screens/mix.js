@@ -58,7 +58,9 @@ export function mixPanel(rid, tid, pick, player) {
 /* Turns a panel into one that slides in from the right. In the player it starts under the video, which must stay visible while it plays.
    Returns what to do when it closes. */
 export function underVideo(s, player) {
-  const veil = s.parentElement, video = $('#pl'); veil.classList.add('side'); swipe(s); if (!video) return;
+  const veil = s.parentElement, video = $('#pl'); veil.classList.add('side'); swipe(s);
+  s.addEventListener('scroll', () => { if (s.scrollLeft) s.scrollLeft = 0; }); // an iPhone can push a panel aside when something in it is brought into view
+  if (!video) return;
   let held = false;
   const place = () => {
     if ($('#upright')?.offsetHeight) return; // the phone was only tilted: the music plays on

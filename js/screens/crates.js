@@ -1,4 +1,4 @@
-import { $, $$, view, esc, ic, ib, btn, head, tabs, field, openSheet, closeSheet, sheetHead, sheetState, today, gigDay, isTonight, dayName, plural, uid, ask, toast, li } from '../ui.js';
+import { $, $$, view, esc, ic, ib, btn, head, tabs, field, openSheet, closeSheet, sheetHead, sheetState, today, gigDay, isTonight, dayName, plural, uid, ask, toast, li, showChip } from '../ui.js';
 import { S, list, crateRecords, marksIn, saveThing, deleteThing, filtered, M, moods, matches } from '../store.js';
 import { keyTag } from '../keyshow.js';
 import { cover, small, dots, fill, grid } from '../covers.js';
@@ -53,7 +53,7 @@ export function trackToCrate(rid, tid, player) {
     tr: b => { tid = b.dataset.v; const s = $('.sheet'); draw(s); $('.chip.on', s)?.focus({ preventScroll: true }); },
     c: async b => { const c = S.crates.get(b.dataset.v); if (has(c)) return toast(`Already in ${c.name}`); b.disabled = true; await put(c.id); },
     n: async () => { await closeSheet(); editSheet(null, c => put(c.id)); }
-  }, s => { s.setAttribute('aria-label', 'Add to a crate'); s.classList.add('tocrate'); done = underVideo(s, player); draw(s); $('.chip.on', s)?.scrollIntoView({ block: 'nearest', inline: 'center' }); }, () => done?.());
+  }, s => { s.setAttribute('aria-label', 'Add to a crate'); s.classList.add('tocrate'); done = underVideo(s, player); draw(s); showChip(s); }, () => done?.());
 }
 
 let CF = null;

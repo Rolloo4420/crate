@@ -1,4 +1,4 @@
-import { errorText, $, $$, plural, here, view, esc, ic, dot, ib, btn, head, field, seg, li, toast, uid, ask, closeSheet, openSheet, sheetHead } from '../ui.js';
+import { errorText, $, $$, plural, here, view, esc, ic, dot, ib, btn, head, field, seg, li, toast, uid, ask, closeSheet, openSheet, sheetHead, showChip } from '../ui.js';
 import * as db from '../db.js';
 import { S, blank, newTrack, saveRecord, sides, sideOf, cleanBpm, moods, thumbBlob, photoBlob, norm, list, M, matchesOf } from '../store.js';
 import { makePhoto, loadImage, sharp } from '../photo.js';
@@ -369,7 +369,7 @@ function stickerScreen(isNew) {
     <div class="row"><h2 class="grow">${tr ? 'Mood stickers' : 'Your moods'}</h2><button type="button" class="link" data-a="new">New mood</button></div>
     <div class="mg ${tr ? 'mini' : ''}">${moods().map(m => `<button type="button" class="${on.includes(m.id) ? 'on' : ''}" aria-pressed="${on.includes(m.id)}" data-a="m" data-v="${esc(m.id)}">${dot(m, tr ? 21 : 44)}<span>${esc(m.name)}</span></button>`).join('')}</div>${tr ? `<div class="field"><label for="nt">Your note on this track</label><textarea class="in" id="nt" rows="3" maxlength="2000" placeholder="Like: long intro, mix out before the break">${esc(tr.note || '')}</textarea><span class="mut sm">Saved as you type</span></div>` : ''}</main>
     <div class="foot">${isNew ? btn('Save to shelf', 'save') + btn('Save and add another', 'again', 'ghost') : btn('Save', 'save')}</div>`,
-    after: el => { fill(el); const nt = $('#nt', el); if (nt) nt.oninput = () => { if (nt.value.trim()) tr.note = nt.value; else delete tr.note; clearTimeout(noteT); noteT = setTimeout(() => saveNote(r, isNew), 500); }; $('.chip.on', el)?.scrollIntoView({ block: 'nearest', inline: 'center' }); },
+    after: el => { fill(el); const nt = $('#nt', el); if (nt) nt.oninput = () => { if (nt.value.trim()) tr.note = nt.value; else delete tr.note; clearTimeout(noteT); noteT = setTimeout(() => saveNote(r, isNew), 500); }; showChip(el); },
     leave: () => { clearTimeout(noteT); if (tr) saveNote(r, isNew); },
     acts: {
       mix: b => pairSheet(r.id, b.dataset.v), re: () => rescanTrack(r, tr, isNew), tap: () => tapSheet(tr.pos, tr.title, bpm => setValues(r, tr, { bpm }, 'tap', isNew)), type: () => typeValues(r, tr, isNew),
