@@ -14,7 +14,8 @@ function offer() {
 }
 function ready() {
   if (!updateReady()) return;
-  dispatchEvent(new Event('crate-update'));
+  document.documentElement.classList.add('upd'); // shows the card in More and the dot on its tab
+  document.querySelector('#tabs [data-l=More]')?.setAttribute('aria-label', 'More, a new version is ready');
   if (opening) take(reg.waiting); else offer(); // while the opening film plays nothing is in progress, so it can go straight in
 }
 const watch = w => w?.addEventListener('statechange', () => { if (w.state === 'installed') setTimeout(ready); });

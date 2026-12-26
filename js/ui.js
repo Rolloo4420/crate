@@ -52,7 +52,7 @@ const TABS = [['Shelf', 'shelf', '/'], ['Crates', 'crate', '/crates'], ['Add', '
 export const tabs = on => `<i hidden data-tab="${on}"></i>`;
 export function paintTabs(on) {
   const n = $('#tabs'); n.hidden = !on; if (!on) return;
-  if (!n.firstChild) n.innerHTML = TABS.map(([l, i, to]) => `<button type="button" data-go="${to}" data-l="${l}">${l === 'Add' ? `<span class="add">${ic(i, 20)}</span>` : ic(i, 24)}<span>${l}</span></button>`).join('');
+  if (!n.firstChild) n.innerHTML = TABS.map(([l, i, to]) => `<button type="button" data-go="${to}" data-l="${l}"${l === 'More' && document.documentElement.classList.contains('upd') ? ' aria-label="More, a new version is ready"' : ''}>${l === 'Add' ? `<span class="add">${ic(i, 20)}</span>` : ic(i, 24)}<span>${l}</span></button>`).join('');
   $$('button', n).forEach(b => { const x = b.dataset.l === on; b.classList.toggle('on', x); x ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
 }
 

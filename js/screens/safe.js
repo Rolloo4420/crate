@@ -1,5 +1,6 @@
 import { keySheet, keysNow } from '../keyshow.js';
 import { toastUp, $, here, view, esc, ic, ib, btn, goBtn, head, tabs, field, li, bar, logo, fmt, plural, bytes, ago, openSheet, closeSheet, sheetHead, toast, ask } from '../ui.js';
+import { checkUpdate, takeUpdate } from '../updates.js';
 import * as db from '../db.js';
 import { S, M, list, moods, real, unsaved, health, setting, start, planSplit, applySplit, clearShelves, shelves, shelfRecords, saveThing, saveRecord, putRecords, deleteRecords, deleteThing, dropPhotos, usedBytes, filtered, blank, newTrack, norm, shelfColor } from '../store.js';
 import { canFolder, folder, pickFolder, saveToFolder, planParts, buildPart, markSaved, handOver, canPick, fileName, lookInside, restoreSet, verifyFiles, unpackFiles } from '../backup.js';
@@ -48,15 +49,16 @@ const samples = () => list('records').filter(r => r.demo);
 
 /* ---- more ---- */
 export async function more() {
+  checkUpdate();
   drive.warm(); // Google's window only opens straight from a tap, so its script has to be here already
   const h = await health(), s = samples().length;
   const line = { temporary: 'This browser is not saving anything', pending: `${plural(h.pend, 'photo')} still to bring back`, backup: `${plural(h.un, 'record is', 'records are')} not backed up yet`, meta: 'Crates or moods changed since your last backup', pack: 'This phone is low on space', split: 'Your collection is ready to be split', good: h.recs ? 'All good' : 'Nothing to look after yet' }[h.advice];
   return {
     keep: true,
-    html: `<main class="page" style="gap:10px">${head('More', false, `<span class="mut sm">Version ${VERSION}</span>`)}<div class="card" style="gap:12px"><div class="col"><span class="b lg">Back up your collection</span><span class="mut sm">${h.last ? 'Last backup: ' + ago(h.last) : 'No backup yet. A copy keeps your records safe if you lose this phone.'}</span></div>
+    html: `<main class="page" style="gap:10px">${head('More', false, `<span class="mut sm">Version ${VERSION}</span>`)}<div class="card o h upd-card"><span class="col grow"><span class="b lg">A new version is ready</span><span class="sm">Your records stay safe.</span></span><button type="button" class="btn" data-a="upd">Update</button></div><div class="card" style="gap:12px"><div class="col"><span class="b lg">Back up your collection</span><span class="mut sm">${h.last ? 'Last backup: ' + ago(h.last) : 'No backup yet. A copy keeps your records safe if you lose this phone.'}</span></div>
     ${drive.available() ? btn('Back up with Google', 'dr', '', 'cloud') + goBtn('Save a backup file', '/backup', 'ghost', 'file') : btn('Back up now', 'bk', '', 'file')}${goBtn('Restore from a backup', '/restore', 'ghost', 'box')}</div><button type="button" class="card h" style="align-items:center;margin-bottom:6px" data-go="/health"><span class="${h.advice === 'good' ? 'ok' : 'warn'}">${ic('heart', 28)}</span><span class="col grow"><span class="b lg">Collection health</span><span class="mut sm">${line}</span></span>${ic('next', 18)}</button>
     <div>${li('split', 'Shelves', S.shelves.size ? plural(S.shelves.size, 'shelf', 'shelves') : 'Split or pack away', 'data-go="/shelves"')}${li('play', 'Where to listen', WAYS[S.set.listen]?.[1] || 'Crate asks when you tap Listen', 'data-a="way"')}${li('pair', 'How keys are shown', keysNow(), 'data-a="keys"')}${li('search', 'Autofill', S.set.discogs ? 'Using Discogs' : 'Using MusicBrainz. Discogs knows more vinyl', 'data-go="/autofill"')}${li('disc', 'Discogs collection', 'Bring in every record you listed there', 'data-go="/discogs"')}${li('mood', 'Moods and stickers', plural(moods().length, 'mood'), 'data-go="/moods"')}${installed() ? '' : li('plus', 'Add Crate to your Home Screen', 'Opens like an app, and keeps your records safer', 'data-a="inst"')}${s ? li('trash', 'Remove the sample records', `${plural(s, 'made-up record')}`, 'data-a="demo"', '') : ''}${li('play', 'Watch the intro', 'What Crate does, in 20 seconds', 'data-a="intro"', '')}${li('info', 'About Crate', 'Version ' + VERSION, 'data-go="/about"')}</div></main>${tabs('More')}`,
-    acts: { intro: () => window.crateIntro?.(), keys: () => keySheet(() => render()), way: () => askWay({ change: true, then: () => render() }),
+    acts: { upd: takeUpdate, intro: () => window.crateIntro?.(), keys: () => keySheet(() => render()), way: () => askWay({ change: true, then: () => render() }),
       /* after the first time nobody needs the steps again, so this goes straight to saving */
       dr: async b => { b.disabled = true; try { await driveNow(); if (here() === '/more') await keepPlace(render); } finally { b.disabled = false; } },
       bk: async () => { if (S.set.lastBackup && real().length) await quick(); else await go('/backup'); },
