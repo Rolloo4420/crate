@@ -1,4 +1,6 @@
 /* Works out BPM and key from sound, on the phone. Takes one channel of samples; nothing is stored or sent. */
+import { ROOM, SPEAKER } from './keys.js';
+
 function fftSize(n) {
   const rev = new Uint32Array(n), cos = new Float32Array(n / 2), sin = new Float32Array(n / 2), bits = Math.log2(n);
   for (let i = 0; i < n; i++) { let r = 0; for (let b = 0; b < bits; b++) r |= (i >> b & 1) << (bits - 1 - b); rev[i] = r; }
@@ -49,34 +51,42 @@ export function tempo(x, rate) {
   return { bpm: Math.round(fine[0] * 10) / 10, sure: best.s };
 }
 
-/* Sha'ath's key profiles, made for dance music. Most of it is in minor, so minor gets a small head start.
-   Measured on 71 tracks of the GiantSteps set: about half exactly right, two thirds right or one step away on the wheel. */
-const MAJ = [7.239, 3.504, 3.584, 2.845, 5.819, 4.559, 2.448, 6.994, 3.392, 4.556, 4.074, 4.459], MIN = [7.003, 3.144, 4.359, 5.404, 3.672, 4.089, 3.907, 6.2, 3.634, 2.872, 5.355, 3.832];
 export const NOTES = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
 const wheel = (note, minor) => { const maj = minor ? (note + 3) % 12 : note; return (maj * 7 + 7) % 12 + 1 + (minor ? 'A' : 'B'); };
 const NAMES = Object.fromEntries(NOTES.flatMap((n, i) => [[wheel(i, false), n + ' major'], [wheel(i, true), n + ' minor']]));
 export const keyName = k => NAMES[k] || '';
-export function musicalKey(x, rate) {
+/* The key: which notes sound in five pitch ranges, compared with what is typical for each of the 24 keys (js/keys.js). */
+const EDGE = [50, 180, 400, 900, 2000, 4000], RANGES = 5, WAYS = 3;
+export function musicalKey(x, rate, model = ROOM) {
   const N = 8192, hop = 4096, fft = fftSize(N), mag = new Float32Array(N / 2), n = Math.floor((x.length - N) / hop) + 1, hz = rate / N; if (n < 2) return null;
-  const lo = Math.ceil(50 / hz), hi = Math.min(N / 2 - 2, Math.floor(2000 / hz)), fine = new Float32Array(120); // ten steps to a semitone
+  const fine = new Float64Array(RANGES * WAYS * 120), all = new Float64Array(120); // ten steps to a semitone
   for (let i = 0; i < n; i++) {
-    fft(x, i * hop, mag); const f = new Float32Array(120); let sum = 0, mean = 0; for (let k = lo; k < hi; k++) mean += mag[k]; mean /= hi - lo;
-    for (let k = lo; k < hi; k++) {
-      const m = mag[k]; if (m < mean || m <= mag[k - 1] || m < mag[k + 1]) continue; // only tones, not noise
-      const a = Math.log(mag[k - 1] + 1e-9), b = Math.log(m + 1e-9), c = Math.log(mag[k + 1] + 1e-9), F = (k + .5 * (a - c) / (a - 2 * b + c || -1)) * hz, p = 12 * Math.log2(F / 261.6256) + 120, v = m;
-      f[Math.round(p * 10) % 120] += v; sum += v;
+    fft(x, i * hop, mag); const f = new Float64Array(RANGES * WAYS * 120), sum = [0, 0, 50];
+    for (let b = 0; b < RANGES; b++) {
+      const lo = Math.ceil(EDGE[b] / hz), hi = Math.min(N / 2 - 2, Math.floor(EDGE[b + 1] / hz)); let mean = 0; for (let k = lo; k < hi; k++) mean += mag[k]; mean /= hi - lo; if (!(mean > 0)) continue;
+      for (let k = lo; k < hi; k++) {
+        const m = mag[k]; if (m < mean || m <= mag[k - 1] || m < mag[k + 1]) continue; // only tones, not noise
+        const a = Math.log(mag[k - 1] + 1e-9), c = Math.log(mag[k + 1] + 1e-9), q = Math.log(m + 1e-9), F = (k + .5 * (a - c) / (a - 2 * q + c || -1)) * hz, p = Math.round((12 * Math.log2(F / 261.6256) + 120) * 10) % 120;
+        [m, Math.sqrt(m), Math.log(m / mean)].forEach((v, w) => { f[(b * WAYS + w) * 120 + p] += v; if (w < 2) sum[w] += v; });
+      }
     }
-    if (sum) for (let j = 0; j < 120; j++) fine[j] += f[j] / sum;
+    for (let q = 0; q < RANGES * WAYS; q++) for (let j = 0; j < 120; j++) { const v = f[q * 120 + j] / (sum[q % WAYS] || 1); fine[q * 120 + j] += v; if (q % WAYS === 1) all[j] += v; }
   }
   /* records rarely spin at exactly concert pitch, so find where the notes really sit */
-  let off = 0, top = -1; for (let o = -5; o < 5; o++) { let s = 0; for (let j = 0; j < 12; j++) for (let d = -1; d <= 1; d++) s += fine[(j * 10 + o + d + 120) % 120] * (d ? .6 : 1); if (s > top) { top = s; off = o; } }
-  const ch = Array.from({ length: 12 }, (_, j) => { let s = 0; for (let d = -4; d <= 5; d++) s += fine[(j * 10 + off + d + 120) % 120] * (Math.abs(d) > 2 ? .4 : 1); return s; });
-  const corr = (p, r) => { const ma = ch.reduce((a, b) => a + b) / 12, mb = p.reduce((a, b) => a + b) / 12; let s = 0, a = 0, b = 0; for (let i = 0; i < 12; i++) { const u = ch[(i + r) % 12] - ma, v = p[i] - mb; s += u * v; a += u * u; b += v * v; } return s / Math.sqrt(a * b || 1); };
-  const all = []; for (let r = 0; r < 12; r++) all.push({ key: wheel(r, false), s: corr(MAJ, r) }, { key: wheel(r, true), s: corr(MIN, r) + .1 }); all.sort((a, b) => b.s - a.s);
-  return { key: all[0].key, key2: all[1].key, sure: all[0].s };
+  let off = 0, top = -1; for (let o = -5; o < 5; o++) { let s = 0; for (let j = 0; j < 12; j++) for (let d = -1; d <= 1; d++) s += all[(j * 10 + o + d + 120) % 120] * (d ? .6 : 1); if (s > top) { top = s; off = o; } }
+  if (!(top > 0)) return null;
+  const score = new Float64Array(24).map((_, k) => model.b[+(k > 11)]);
+  for (let q = 0; q < RANGES * WAYS; q++) {
+    const ch = Array.from({ length: 12 }, (_, j) => { let s = 0; for (let d = -4; d <= 5; d++) s += fine[q * 120 + (j * 10 + off + d + 120) % 120] * (Math.abs(d) > 2 ? .4 : 1); return s / n; });
+    const m = ch.reduce((a, b) => a + b) / 12, sd = Math.sqrt(ch.reduce((a, b) => a + (b - m) ** 2, 0) / 12) + 1e-3;
+    for (let k = 0; k < 24; k++) for (let j = 0; j < 12; j++) score[k] += model.w[+(k > 11)][q * 12 + j] * (ch[(j + k) % 12] - m) / sd;
+  }
+  const best = Math.max(...score), e = [...score].map(s => Math.exp(s - best)), t = e.reduce((a, b) => a + b), o = e.map((v, k) => ({ key: wheel(k % 12, k > 11), p: v / t })).sort((a, b) => b.p - a.p);
+  return { key: o[0].key, key2: o[1].key, sure: o[0].p }; // sure: how likely it is right, from 0 to 1
 }
 
-export function analyse(raw, rate) {
+/* speaker: the sound comes from the small speaker of this phone, not from a turntable's speakers */
+export function analyse(raw, rate, speaker) {
   let e = 0; for (let i = 0; i < raw.length; i += 7) e += raw[i] * raw[i]; const level = Math.sqrt(e / (raw.length / 7)); if (level < 5e-4) return { quiet: true };
-  const s = shrink(raw, rate), t = tempo(s.x, s.rate), k = musicalKey(s.x, s.rate); return { bpm: t?.bpm || null, bpmSure: t?.sure || 0, key: k?.sure > .55 ? k.key : '', key2: k?.sure > .55 ? k.key2 : '', keySure: k?.sure || 0 };
+  const s = shrink(raw, rate), t = tempo(s.x, s.rate), k = musicalKey(s.x, s.rate, speaker ? SPEAKER : ROOM); return { bpm: t?.bpm || null, bpmSure: t?.sure || 0, key: k?.sure >= .2 ? k.key : '', key2: k?.sure >= .2 ? k.key2 : '', keySure: k?.sure || 0 };
 }
