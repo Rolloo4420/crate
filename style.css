@@ -352,3 +352,5 @@ textarea.in{height:auto;min-height:92px;padding:12px 14px;line-height:1.45;resiz
 .packed{min-height:60px;font-size:14px}.packed>.grow{padding:5px 0;min-width:0}.packed .s{font-size:12px;gap:6px}
 .tally{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;font-size:14px;text-align:center}
 .line{display:block;width:100%}
+.two-up{flex:none;display:flex;flex-direction:column;align-items:flex-end;line-height:17px}.two-up .mut{font-size:12px}
+.bk{flex:none;white-space:nowrap}.bk .mut{margin-left:3px}.track .bpm.bk{width:auto;min-width:32px}
