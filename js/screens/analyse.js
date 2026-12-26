@@ -5,6 +5,7 @@ import { analyse, keyName } from '../listen.js';
 import { keyTag } from '../keyshow.js';
 import { withValues } from '../tempo.js';
 import { go, back } from '../app.js';
+import { wave } from '../wave.js';
 
 const LISTEN = 30, LEAST = 12;
 const deck = () => ({ rpm: '33', pitch: 0, ...S.set.deck });
@@ -44,17 +45,17 @@ export function listen({ id, tid }) {
     /* the phone only starts sound work straight from a tap, so this comes before the permission question */
     try { ctx = new (window.AudioContext || window.webkitAudioContext)(); ctx.resume(); } catch { return oops('This phone cannot listen', 'Its browser has no way to analyse sound. You can still type the BPM.'); }
     const mine = ctx; $('h1').textContent = name.replace(/&amp;/g, '&'); $('h1').innerHTML = name;
-    show(`<div class="wave" id="wv" aria-hidden="true">${'<i></i>'.repeat(44)}</div><p class="center lg" id="ls" role="status">Tap Allow if your phone asks for the microphone.</p>`, btn('Stop', 'stop', 'ghost'));
+    show(`<div class="wave" id="wv" aria-hidden="true"></div><p class="center lg" id="ls" role="status">Tap Allow if your phone asks for the microphone.</p>`, btn('Stop', 'stop', 'ghost')); const level = wave($('#wv'));
     try {
       const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
       if (dead || ctx !== mine) { s.getTracks().forEach(x => x.stop()); return; } stream = s;
       await ctx.audioWorklet.addModule('js/mic-worklet.js'); if (ctx.state !== 'running') await ctx.resume(); if (dead || ctx !== mine) return;
       const n = new AudioWorkletNode(ctx, 'tap'), z = ctx.createGain(); z.gain.value = 0; ctx.createMediaStreamSource(s).connect(n).connect(z).connect(ctx.destination);
       s.getAudioTracks()[0].onended = () => { if (on) { off(); oops('Listening stopped', 'Another app or a call took the microphone.'); } };
-      on = true; navigator.wakeLock?.request('screen').then(l => { if (on) lock = l; else l.release(); }, () => { }); const bars = [...document.querySelectorAll('#wv i')], lv = bars.map(() => 0); let said = -1, loud = .01;
+      on = true; navigator.wakeLock?.request('screen').then(l => { if (on) lock = l; else l.release(); }, () => { }); let said = -1;
       n.port.onmessage = e => {
         if (!on || ctx !== mine) return; chunks.push(e.data); count += e.data.length; let p = 0; for (const v of e.data) p += v * v; p = Math.sqrt(p / e.data.length);
-        lv.shift(); loud = Math.max(loud * .995, p); lv.push((p / loud) ** 1.5); bars.forEach((b, i) => b.style.transform = `scaleY(${Math.max(.05, lv[i])})`);
+        level(p);
         const left = Math.ceil(LISTEN - count / ctx.sampleRate); if (left !== said && left >= 0) { said = left; const w = $('#ls'); if (w) w.textContent = left > 0 ? `Listening, ${left} seconds left` : 'Working it out...'; const st = $('[data-a=stop] span'); if (st) st.textContent = LISTEN - left >= LEAST ? 'Use what it has heard' : 'Stop'; }
         if (count >= LISTEN * ctx.sampleRate) finish();
       };
