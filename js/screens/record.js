@@ -1,7 +1,7 @@
 import { errorText, $, esc, ic, ib, btn, head, tabs, seg, vinyl, openSheet, closeSheet, sheetHead, sheetState, dayName, toast, today, plural } from '../ui.js';
 import { siteName } from '../paste.js';
 import { S, sides, M, photoBlob, saveRecord, list, saveThing, moods, matchesOf } from '../store.js';
-import { cover, stickers, dots, fill } from '../covers.js';
+import { cover, stickers, dots, trackDots, fill } from '../covers.js';
 import { parseLink, resolveLink, embed, openURL, tv, pausePlayer, resumePlayer } from '../player.js';
 import { fit, sameTrack, findVideos } from '../lookup.js';
 import { tracksNow } from '../collection.js';
@@ -15,11 +15,12 @@ import { mixPanel, underVideo } from './mix.js';
 import { stickerSheet } from './stick.js';
 import { floating } from './tapping.js';
 import { hearSheet } from './hear.js';
+import { viewPhoto, sharper } from '../viewer.js';
 import { way, askWay, forgetOnce } from './where.js';
 import { withValues } from '../tempo.js';
 
 /* In the player (playing is true or false) a track's name plays it. On the record page it opens the track's info. */
-const trackRow = (r, t, playing) => { const twin = twins(r, t); return `<div class="track trk"><span class="p">${esc(t.pos)}</span>${twin.length ? '<div class="nm">' : ''}<button type="button" class="n" ${playing === undefined ? `data-go="/stickers/${esc(r.id)}/${esc(t.id)}" aria-label="${esc(t.title || 'Untitled')}, info, stickers and note"` : `data-a="play" data-v="${esc(t.id)}" aria-label="Play ${esc(t.title || 'Untitled')}"`}><span class="cut">${esc(t.title || 'Untitled')}</span>${t.note ? `<span class="mut" style="margin-left:6px;flex:none;display:flex">${ic('note', 15)}</span>` : ''}</button>${twin.length ? `<button type="button" class="twin" data-a="fix" data-v="${esc(t.id)}">Same ${t.link?.type === 'sc' ? 'link' : 'video'} as ${esc(twin.map(x => x.pos || x.title || 'another track').join(', '))}</button></div>` : ''}${pill(r, t)}${dots(t.moods)}${t.bpm || t.key ? `<span class="bpm num">${t.bpm || ''}${t.key ? `<span class="mut ${t.bpm ? '' : 'only'}">${esc(t.key)}</span>` : ''}</span>` : ''}${t.off ? `<button type="button" class="hear off" data-a="play" data-v="${esc(t.id)}" aria-label="${esc(t.title)} is not online. Add a link">Not online</button>` : `<button type="button" class="hear" data-a="play" data-v="${esc(t.id)}" aria-label="${playing ? 'Playing' : 'Listen to'} ${esc(t.title)}">${ic(playing ? 'pause' : 'play', 20)}<span>${playing ? 'Playing' : 'Listen'}</span></button>`}</div>`; };
+const trackRow = (r, t, playing) => { const twin = twins(r, t); return `<div class="track trk"><span class="p">${esc(t.pos)}</span>${twin.length ? '<div class="nm">' : ''}<button type="button" class="n" ${playing === undefined ? `data-go="/stickers/${esc(r.id)}/${esc(t.id)}" aria-label="${esc(t.title || 'Untitled')}, info, stickers and note"` : `data-a="play" data-v="${esc(t.id)}" aria-label="Play ${esc(t.title || 'Untitled')}"`}><span class="cut">${esc(t.title || 'Untitled')}</span>${t.note ? `<span class="mut" style="margin-left:6px;flex:none;display:flex">${ic('note', 15)}</span>` : ''}</button>${twin.length ? `<button type="button" class="twin" data-a="fix" data-v="${esc(t.id)}">Same ${t.link?.type === 'sc' ? 'link' : 'video'} as ${esc(twin.map(x => x.pos || x.title || 'another track').join(', '))}</button></div>` : ''}${pill(r, t)}${trackDots(t.moods)}${t.bpm || t.key ? `<span class="bpm num">${t.bpm || ''}${t.key ? `<span class="mut ${t.bpm ? '' : 'only'}">${esc(t.key)}</span>` : ''}</span>` : ''}${t.off ? `<button type="button" class="hear off" data-a="play" data-v="${esc(t.id)}" aria-label="${esc(t.title)} is not online. Add a link">Not online</button>` : `<button type="button" class="hear" data-a="play" data-v="${esc(t.id)}" aria-label="${playing ? 'Playing' : 'Listen to'} ${esc(t.title)}">${ic(playing ? 'pause' : 'play', 20)}<span>${playing ? 'Playing' : 'Listen'}</span></button>`}</div>`; };
 const outName = t => t.link?.type === 'sc' ? 'SoundCloud' : 'YouTube';
 const iPhone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 /* Hands the track to the YouTube app, where YouTube Premium keeps it playing with the screen locked. An iPhone Home Screen app
@@ -74,7 +75,7 @@ export function main({ id }) {
   const line = [r.label, r.year].filter(Boolean).join(', '), src = siteName(r.ref?.src) || 'this page';
   return {
     keep: true,
-    html: `<div class="pin">${ib('back', 'Back', 'data-back')}<span class="t cut" aria-hidden="true">${esc(r.title || 'Untitled')}</span>${ib('edit', 'Edit record', `data-go="/edit/${esc(id)}"`)}</div><div class="hero"><div class="sleeve">${vinyl}${cover(r)}${stickers(r.moods, 34, 5)}</div></div>
+    html: `<div class="pin">${ib('back', 'Back', 'data-back')}<span class="t cut" aria-hidden="true">${esc(r.title || 'Untitled')}</span>${ib('edit', 'Edit record', `data-go="/edit/${esc(id)}"`)}</div><div class="hero"><div class="sleeve">${vinyl}${cover(r)}${stickers(r.moods, 34, 5)}${r.photo ? `<button type="button" class="look" data-a="look" aria-label="See the photo large"><i>${ic('expand', 18)}</i></button>` : ''}</div></div>
     <main class="page" style="padding-top:18px;gap:4px"><h1 style="font-size:28px;overflow-wrap:anywhere">${esc(r.title || (r.todo ? 'Needs info' : 'Untitled'))}</h1><p class="mut">${[esc(r.artist), esc(line)].filter(Boolean).join('. ')}</p>
     ${[r.genre, r.cat].some(Boolean) ? `<p class="mut sm">${esc([r.genre, r.cat].filter(Boolean).join(', '))}</p>` : ''}
     ${r.todo ? `<div style="margin-top:12px">${btn('Fill in the info', 'fill', 's', 'search')}</div>` : ''}<div class="row" style="gap:10px;margin:12px 0 10px">${btn('Add to crate', 'crate', r.todo ? 'ghost s' : 's', 'crate')}${btn('Stickers', 'st', 'ghost s', 'mood')}</div><div class="row" style="gap:10px">${btn('Mix next', 'next', 'ghost s', 'pair')}${btn('Rescan', 'scan', 'ghost s', 'search')}</div>
@@ -88,10 +89,10 @@ export function main({ id }) {
       if (r.bare) tracksNow(id).then(ok => ok && !dead && !sheetState.acts && render()).catch(e => { if (!dead && $('#tr')) $('#tr').textContent = 'No tracks yet. ' + errorText(e); });
       if (!r.photo) return; let b = r.loc === 'here' ? await photoBlob(id) : null;
       if (!b && r.loc !== 'here') { b = await drive.viewSharp(r); if (b && !dead && $('#aw')) $('#aw').textContent = 'Packed away. Sharp photo loaded from your backup.'; }
-      const i = $('.sleeve img', el); if (b && !dead && i) { url = URL.createObjectURL(b); const f = new Image(); f.src = url; await f.decode().catch(() => { }); if (!dead) { i.onload = () => i.classList.add('in-view'); i.src = url; } }
+      const i = $('.sleeve img', el); if (b && !dead && i) { url = URL.createObjectURL(b); const f = new Image(); f.src = url; await f.decode().catch(() => { }); if (!dead) { i.onload = () => i.classList.add('in-view'); i.src = url; sharper(url); } }
     },
     leave: () => { dead = true; unbar?.(); if (url) setTimeout(() => URL.revokeObjectURL(url), 1000); },
-    acts: { fill: () => go('/rescan/' + id), next: () => mixPanel(id, null, mixed(false)), play: playAct(r), fix: b => fixSheet(id, b.dataset.v, render), mix: b => pairSheet(id, b.dataset.v), pair: () => pairStart(id), st: () => go('/stickers/' + id), ed: () => go('/edit/' + id), scan: () => rescanSheet(id), crate: () => crateSheet(id) }
+    acts: { look: () => viewPhoto($('.sleeve img')?.src, r.title || 'this record'), fill: () => go('/rescan/' + id), next: () => mixPanel(id, null, mixed(false)), play: playAct(r), fix: b => fixSheet(id, b.dataset.v, render), mix: b => pairSheet(id, b.dataset.v), pair: () => pairStart(id), st: () => go('/stickers/' + id), ed: () => go('/edit/' + id), scan: () => rescanSheet(id), crate: () => crateSheet(id) }
   };
 }
 

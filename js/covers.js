@@ -14,6 +14,21 @@ export const small = (r, s = 52) => cover(r, `width:${s}px;border-radius:5px`);
 /* One corner for every record, picked on the Moods page: bottom left, or 'tl' or 'br'. The top right belongs to the BPM. fixed: a tick needs the other corners. */
 export const stickers = (ids, s = 20, max = 4, fixed = false) => { const m = M(ids); return m.length ? `<div class="stk ${fixed ? '' : S.set.corner || ''}">${m.slice(0, max).map(x => dot(x, s)).join('')}</div>` : ''; };
 export const dots = (ids, s = 14, max = 4) => { const m = M(ids); return m.length ? `<span class="dots">${m.slice(0, max).map(x => dot(x, s)).join('')}</span>` : ''; };
+/* Stickers in a list of tracks overlap, so their colours are put as far apart as they go: no two greens side by side. */
+const labs = new Map();
+const lab = c => {
+  if (labs.has(c)) return labs.get(c);
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255).map(v => v > .04045 ? ((v + .055) / 1.055) ** 2.4 : v / 12.92), f = t => t > .008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+  const x = f((.4124 * r + .3576 * g + .1805 * b) / .9505), y = f(.2126 * r + .7152 * g + .0722 * b), z = f((.0193 * r + .1192 * g + .9505 * b) / 1.089), v = [116 * y - 16, 500 * (x - y), 200 * (y - z)]; labs.set(c, v); return v;
+};
+const differ = (a, b) => Math.hypot(...lab(a.color).map((v, i) => v - lab(b.color)[i]));
+const orders = a => a.length < 2 ? [a] : a.flatMap((x, i) => orders([...a.slice(0, i), ...a.slice(i + 1)]).map(y => [x, ...y]));
+export function apart(ms) {
+  if (ms.length < 3) return ms; let best = ms, most = -1;
+  for (const o of orders(ms)) { const least = Math.min(...o.slice(1).map((m, i) => differ(m, o[i]))); if (least > most + .01) { most = least; best = o; } }
+  return best;
+}
+export const trackDots = ids => { const m = apart(M(ids).slice(0, 4)); return m.length ? `<span class="dots">${m.map(x => dot(x, 14)).join('')}</span>` : ''; };
 export function fill(el) {
   for (const i of el.querySelectorAll('img[data-t]:not([src])')) thumbURL(i.dataset.t).then(u => { if (u && i.isConnected) { i.onload = () => i.classList.add('in-view'); i.src = u; } });
 }

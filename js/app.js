@@ -78,6 +78,8 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheetState.acts) closeSheet(); });
 watchFit();
+/* Two fingers do not zoom the whole app, only photos. iPhone may ignore the page's own wish, so it is told here too. */
+for (const g of ['gesturestart', 'gesturechange']) document.addEventListener(g, e => e.preventDefault(), { passive: false });
 document.addEventListener('dblclick', e => e.preventDefault(), { passive: false }); // some iPhones zoom on a double tap even when the style says not to
 export function fail(x) {
   console.error(x);
