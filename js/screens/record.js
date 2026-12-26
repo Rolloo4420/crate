@@ -14,7 +14,7 @@ import { rescanSheet } from './add.js';
 import { mixPanel, underVideo } from './mix.js';
 import { stickerSheet } from './stick.js';
 import { floating } from './tapping.js';
-import { hearSheet } from './hear.js';
+import { hearSheet, prepare, prepared } from './hear.js';
 import { viewPhoto, sharper } from '../viewer.js';
 import { way, askWay, forgetOnce } from './where.js';
 import { keyTag } from '../keyshow.js';
@@ -69,6 +69,12 @@ const mixed = replace => {
   const has = (r, t) => t && (linkOf(r, t)); let started = false;
   return { now: (r, t) => { forgetOnce(); started = !!(has(r, t) && way()); if (started) playNow(r, t); }, then: (r, t) => has(r, t) ? playTrack(r.id, t.id, { replace, away: '/record/' + r.id, started }) : go('/record/' + r.id) };
 };
+/* For Rescan: what a track can be heard from, and playing it inside Crate with the microphone on. now() runs inside the tap. */
+export const heardFrom = (id, tid) => { const r = S.records.get(id), t = r?.tracks.find(x => x.id === tid); return t && linkOf(r, t)?.type || ''; };
+export const hearIt = (id, tid) => {
+  const r = S.records.get(id), l = linkOf(r, r.tracks.find(x => x.id === tid));
+  return { now: () => { prepare(id, tid); if (!PREVIEW) tv.start(l); }, then: async () => { const c = structuredClone(S.records.get(id)), t = c.tracks.find(x => x.id === tid); if (t.link !== l && JSON.stringify(t.link) !== JSON.stringify(l)) { t.link = l; await saveRecord(c); } return go(`/play/${id}/${tid}`); } };
+};
 const playAct = r => b => playTrack(r.id, b.dataset.v);
 
 export function main({ id }) {
@@ -102,7 +108,8 @@ const SAY = { load: 'Getting the player ready…', ready: 'Starting…', wait: '
 const words = s => s.split(/(?<=[\s/-])/).map(w => `<span class="w">${esc(w.trimEnd())}</span>${/\s$/.test(w) ? ' ' : '<wbr>'}`).join('');
 export function play({ id, tid }) {
   const r = S.records.get(id), t = r?.tracks.find(x => x.id === tid); if (!t?.link) return null; const rows = () => { const h = $('#here'); if (h) h.innerHTML = S.records.get(id).tracks.map(x => trackRow(S.records.get(id), x, x.id === tid)).join(''); };
-  let stop; const player = { pause: pausePlayer, resume: resumePlayer }, worn = t => { const n = M(t.moods).map(m => m.name); return `${dots(t.moods, 24)}<span class="two">${n.length > 2 ? `${words(n[0])} +${n.length - 1}` : words(n.join(', ')) || '<span class="mut">No stickers on this track</span>'}</span>`; }; const now = t => `${t.bpm ? `<span>${t.bpm} BPM</span>` : ''}${t.key ? `<span class="${t.bpm ? 'mut' : ''}">${esc(keyTag(t.key))}</span>` : ''}`;
+  let stop, gone = false; const player = { pause: pausePlayer, resume: resumePlayer }, worn = t => { const n = M(t.moods).map(m => m.name); return `${dots(t.moods, 24)}<span class="two">${n.length > 2 ? `${words(n[0])} +${n.length - 1}` : words(n.join(', ')) || '<span class="mut">No stickers on this track</span>'}</span>`; }; const now = t => `${t.bpm ? `<span>${t.bpm} BPM</span>` : ''}${t.key ? `<span class="${t.bpm ? 'mut' : ''}">${esc(keyTag(t.key))}</span>` : ''}`;
+  const ear = () => hearSheet(id, tid, player, () => { const u = S.records.get(id)?.tracks.find(x => x.id === tid), n = $('#now'); if (u && n) { n.innerHTML = now(u); rows(); } });
   return {
     top: true,
     html: `<main class="held"><div style="flex:none"><div class="row" style="padding:calc(var(--top) + 8px) 18px 12px">${ib('back', 'Back', 'data-back')}<div class="col grow"><h1 class="cut" style="font-size:18px">${esc(t.title || 'Untitled')}</h1><span class="mut sm cut">${esc(r.title)}, ${esc(t.pos)}</span></div></div>
@@ -111,8 +118,8 @@ export function play({ id, tid }) {
     <div class="acts">${btn('Mix next', 'next', '', 'pair')}${btn('Add to crate', 'crate', 'ghost', 'crate')}${btn('Track info', 'st', 'ghost', 'info')}${btn('Change link', 'ln', 'ghost', 'link')}${btn(`Open in ${outName(t)}`, 'out', 'ghost', 'out', `data-v="${esc(tid)}"`)}</div>${t.link.type === 'yt' ? '<p class="mut xs center" style="margin-top:-4px">YouTube Premium keeps playing with the phone locked</p>' : ''}
     ${t.note ? `<div class="card h" style="align-items:flex-start">${ic('note', 20)}<span class="grow" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(t.note)}</span></div>` : ''}
     <h2>On this record</h2><div style="margin-top:-10px" id="here">${r.tracks.map(x => trackRow(r, x, x.id === tid)).join('')}</div></div></main>`,
-    after: el => { $('#dock').innerHTML = floating.html(); floating.start($('#dock'), async bpm => { const c = structuredClone(S.records.get(id)), i = c.tracks.findIndex(x => x.id === tid); c.tracks[i] = withValues(c.tracks[i], { bpm }, 'tap'); await saveRecord(c); /* the page is not drawn again, because that would stop the video */ const u = S.records.get(id).tracks.find(x => x.id === tid); $('#now').innerHTML = now(u); rows(); toast(`${t.pos || 'Track'} saved at ${bpm} BPM`); }); if (PREVIEW) { $('#pl', el).innerHTML = '<div class="empty"><h2>Music plays here in the real app</h2><p class="mut">This look-around copy is not allowed to open the YouTube or SoundCloud player.</p></div>'; return; } stop = embed($('#pl', el), t.link, (what, m) => { const e = $('#er'); if (SAY[what]) { $('#say').textContent = SAY[what]; if (what === 'play') { e.hidden = true; $('#pl .spin')?.remove(); } /* it would keep turning behind the video */ return; } if (e) { $('#say').textContent = ''; e.hidden = false; e.innerHTML = `<span>${esc(m)}</span><div class="row" style="gap:10px">${btn('YouTube', 'out', 's', 'out', `data-v="${esc(tid)}"`)}${btn('Other video', 'ln', 'ghost s', 'link')}</div>`; } }); }, leave: () => stop?.(),
-    acts: { stick: () => stickerSheet(id, tid, player, () => { const u = S.records.get(id)?.tracks.find(x => x.id === tid), w = $('#worn'); if (u && w) { w.innerHTML = worn(u); rows(); } }), ear: () => hearSheet(id, tid, player, () => { const u = S.records.get(id)?.tracks.find(x => x.id === tid), n = $('#now'); if (u && n) { n.innerHTML = now(u); rows(); } }), tap: () => floating.open(), crate: () => trackToCrate(id, tid, player), next: () => mixPanel(id, tid, mixed(true), { pause: pausePlayer, resume: resumePlayer }), mix: b => pairSheet(id, b.dataset.v, rows), fix: b => fixSheet(id, b.dataset.v, rows, tid), st: () => go(`/stickers/${id}/${tid}`), ln: () => go(`/link/${id}/${tid}`), out: b => openOut(r, r.tracks.find(x => x.id === b.dataset.v)), play: b => b.dataset.v === tid ? resumePlayer() : playTrack(id, b.dataset.v, { replace: true }) }
+    after: el => { if (prepared(id, tid)) setTimeout(() => { if (!gone && !sheetState.acts) ear(); }, 300); $('#dock').innerHTML = floating.html(); floating.start($('#dock'), async bpm => { const c = structuredClone(S.records.get(id)), i = c.tracks.findIndex(x => x.id === tid); c.tracks[i] = withValues(c.tracks[i], { bpm }, 'tap'); await saveRecord(c); /* the page is not drawn again, because that would stop the video */ const u = S.records.get(id).tracks.find(x => x.id === tid); $('#now').innerHTML = now(u); rows(); toast(`${t.pos || 'Track'} saved at ${bpm} BPM`); }); if (PREVIEW) { $('#pl', el).innerHTML = '<div class="empty"><h2>Music plays here in the real app</h2><p class="mut">This look-around copy is not allowed to open the YouTube or SoundCloud player.</p></div>'; return; } stop = embed($('#pl', el), t.link, (what, m) => { const e = $('#er'); if (SAY[what]) { $('#say').textContent = SAY[what]; if (what === 'play') { e.hidden = true; $('#pl .spin')?.remove(); } /* it would keep turning behind the video */ return; } if (e) { $('#say').textContent = ''; e.hidden = false; e.innerHTML = `<span>${esc(m)}</span><div class="row" style="gap:10px">${btn('YouTube', 'out', 's', 'out', `data-v="${esc(tid)}"`)}${btn('Other video', 'ln', 'ghost s', 'link')}</div>`; } }); }, leave: () => { gone = true; stop?.(); },
+    acts: { stick: () => stickerSheet(id, tid, player, () => { const u = S.records.get(id)?.tracks.find(x => x.id === tid), w = $('#worn'); if (u && w) { w.innerHTML = worn(u); rows(); } }), ear, tap: () => floating.open(), crate: () => trackToCrate(id, tid, player), next: () => mixPanel(id, tid, mixed(true), { pause: pausePlayer, resume: resumePlayer }), mix: b => pairSheet(id, b.dataset.v, rows), fix: b => fixSheet(id, b.dataset.v, rows, tid), st: () => go(`/stickers/${id}/${tid}`), ln: () => go(`/link/${id}/${tid}`), out: b => openOut(r, r.tracks.find(x => x.id === b.dataset.v)), play: b => b.dataset.v === tid ? resumePlayer() : playTrack(id, b.dataset.v, { replace: true }) }
   };
 }
 
@@ -167,7 +174,7 @@ export function link({ id, tid }) {
     html: `<main class="page">${head(`Play ${esc(t.pos)} ${esc(t.title)}`, true)}${seg([['yt', 'YouTube'], ['sc', 'SoundCloud']], on, 'on')}<div id="bd" class="col" style="gap:16px">${body()}</div>
     <div class="field"><label for="ln">Or put the link here</label><input class="in" id="ln" style="height:50px" inputmode="url" autocapitalize="off" autocomplete="off" placeholder="YouTube or SoundCloud link"></div>${btn('Listen here', 'use', 's', 'play', 'id="use" hidden')}
     ${t.off ? '' : btn(t.link ? 'Not online: remove the link' : 'This track is not online', 'rm', 'none')}</main>${tabs('Shelf')}`,
-    after: el => { $('#ln', el).oninput = () => { $('#use').hidden = !foot(); }; hunt(); }, leave: () => { gone = true; },
+    after: el => { $('#ln', el).oninput = () => { $('#use').hidden = !foot(); }; hunt(); }, leave: () => { gone = true; gone = true; },
     acts: {
       on: b => { on = b.dataset.v; document.querySelectorAll('.seg button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); up(); }, v: b => { const v = vids[+b.dataset.v]; return use({ ...v.l, title: v.title }); },
       paste: async () => { let x; try { x = await navigator.clipboard.readText(); } catch { $('#ln').focus(); return toast('Press and hold in the box, then tap Paste.'); } const l = parseLink(x); if (!l) return toast(x.trim() ? 'What you copied is not a YouTube or SoundCloud track link.' : 'Nothing copied yet. Copy the link first.'); await use(l); },

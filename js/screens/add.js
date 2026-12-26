@@ -10,6 +10,7 @@ import { canRead, warm, readLabel, numbers, bigWords, identify } from '../label.
 import { stickers as onCover, cover, fill } from '../covers.js';
 import { go, back, render, fail } from '../app.js';
 import { pairSheet } from './pairs.js';
+import { heardFrom, hearIt } from './record.js';
 import { keyName } from '../listen.js';
 import { keyTag, keyFull, byName } from '../keyshow.js';
 import { FROM, source, withValues, hunt } from '../tempo.js';
@@ -339,12 +340,15 @@ function typeValues(r, t, isNew) {
     ok: async () => { const raw = $('#tb').value.trim(), bpm = cleanBpm(raw), key = $('#tk').value, v = {}; if (raw && !bpm) return toast('BPM should be a number from 40 to 300.'); if (bpm !== (t.bpm || null)) v.bpm = bpm; if (key !== (t.key || '')) v.key = key; if (!Object.keys(v).length) return closeSheet(); await setValues(r, t, v, 'typed', isNew); }
   });
 }
+/* The microphone on the player is easy to miss, so Rescan explains it and starts it. */
+const fromVideo = from => { const site = from === 'sc' ? 'SoundCloud' : 'YouTube'; return `<div class="card mich"><div class="row" style="gap:12px;align-items:flex-start"><span class="mi">${ic('mic', 24)}</span><span class="col grow" style="gap:3px"><span class="b" style="font-size:16px">Hear it from ${site}</span><span class="mut sm">${from ? `Crate listens to the ${from === 'sc' ? 'track' : 'video'} and works out the BPM and key in about a minute. No turntable needed.` : 'This track has no video yet. Find one, and Crate can work out its BPM and key.'}</span></span></div>${from ? btn('Play and listen', 'video', 's', 'play') : btn('Find a video', 'find', 's', 'search')}<span class="mut xs center">You can also tap the microphone on the player at any time.</span></div>`; };
 function rescanTrack(r, t, isNew) {
-  let hits = [];
-  openSheet(`${sheetHead(`Rescan ${esc(t.pos)} ${esc(t.title)}`)}<div>${li('mic', 'Listen with the microphone', isNew ? 'Ready once the record is on your shelf' : 'Play the record near your phone for 30 seconds', `data-a="ear" ${isNew ? 'disabled' : ''}`)}</div><div id="rs" class="col" style="gap:4px" role="status"><div class="spin"></div></div><div>${li('out', 'Search the web', 'Opens a search for its BPM and key', 'data-a="web"')}${li('edit', 'Type them in', '', 'data-a="type"')}</div>`, {
+  let hits = []; const leaveFor = async next => { await saveRecord(r, D?.pic); await closeSheet(); history.replaceState({ ...history.state, p: `/stickers/${r.id}/${t.id}` }, '', location.pathname + location.search); return next(); };
+  openSheet(`${sheetHead(`Rescan ${esc(t.pos)} ${esc(t.title)}`)}${isNew ? '' : fromVideo(heardFrom(r.id, t.id))}<div>${li('disc', 'From your turntable', isNew ? 'Ready once the record is on your shelf' : 'Play the record near your phone for 30 seconds', `data-a="ear" ${isNew ? 'disabled' : ''}`)}</div><div id="rs" class="col" style="gap:4px" role="status"><div class="spin"></div></div><div>${li('out', 'Search the web', 'Opens a search for its BPM and key', 'data-a="web"')}${li('edit', 'Type them in', '', 'data-a="type"')}</div>`, {
     use: b => { const h = hits[+b.dataset.v]; return setValues(r, t, { ...(h.bpm ? { bpm: h.bpm } : {}), ...(h.key ? { key: h.key } : {}) }, h.from, isNew); },
     setup: async () => { await closeSheet(); go('/autofill'); },
-    ear: async () => { await saveRecord(r, D?.pic); await closeSheet(); history.replaceState({ ...history.state, p: `/stickers/${r.id}/${t.id}` }, '', location.pathname + location.search); go(`/listen/${r.id}/${t.id}`); },
+    ear: () => leaveFor(() => go(`/listen/${r.id}/${t.id}`)),
+    video: () => { const h = hearIt(r.id, t.id); h.now(); return leaveFor(h.then); }, find: () => leaveFor(() => go(`/link/${r.id}/${t.id}`)),
     web: () => { window.open('https://www.google.com/search?' + new URLSearchParams({ q: `${r.artist} "${t.title}" BPM key` }), '_blank', 'noopener'); },
     type: async () => { await closeSheet(); typeValues(r, t, isNew); }
   });

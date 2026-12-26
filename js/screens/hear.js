@@ -13,6 +13,16 @@ const LISTEN = 60, LEAST = 20; // seconds: a full minute finds the key more ofte
 /* While the microphone is on, an iPhone plays quieter, as in a call. Saying what the sound is for before and after keeps that as short as possible. */
 const session = type => { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch { } };
 
+/* Rescan can start listening from another page. An iPhone only allows sound work that begins inside the tap, so that part happens there
+   and waits here until the player's page is up. */
+let ready = null;
+const forget = () => { const n = ready; ready = null; n?.ctx?.close().catch(() => { }); };
+export function prepare(id, tid) {
+  forget(); let c = null; try { c = new (window.AudioContext || window.webkitAudioContext)(); c.resume().catch(() => { }); } catch { }
+  const n = ready = { id, tid, ctx: c }; setTimeout(() => { if (ready === n) forget(); }, 15000);
+}
+export const prepared = (id, tid) => { if (ready && (ready.id !== id || ready.tid !== tid)) forget(); return !!ready; };
+
 export function hearSheet(id, tid, player, changed) {
   const track = () => S.records.get(id)?.tracks.find(x => x.id === tid), t = track(); if (!t) return;
   let ctx, stream, chunks = [], count = 0, on = false, dead = false, done, got = null, lock, art;
@@ -26,7 +36,7 @@ export function hearSheet(id, tid, player, changed) {
   const start = async () => {
     off(); chunks = []; count = 0; got = null; session('play-and-record');
     /* the phone only starts sound work straight from a tap, so this comes before the permission question */
-    try { ctx = new (window.AudioContext || window.webkitAudioContext)(); ctx.resume().catch(() => { }); } catch { return oops('This phone cannot listen', 'Its browser has no way to analyse sound. You can still tap or type the BPM.'); }
+    try { ctx = ready?.ctx || new (window.AudioContext || window.webkitAudioContext)(); ready = null; ctx.resume().catch(() => { }); } catch { return oops('This phone cannot listen', 'Its browser has no way to analyse sound. You can still tap or type the BPM.'); }
     const mine = ctx; if (silent()) player.resume();
     show('Listening', `<div class="art" id="ha" aria-hidden="true"></div><p class="center" id="hs" role="status">Tap Allow if your phone asks for the microphone.</p><div class="wave" id="hw" aria-hidden="true"></div><p class="mut center sm tip">${video ? 'Volume up, headphones off. It plays quieter for now.' : 'Start the track, turn the volume up and take off headphones.'}</p>`, btn('Stop', 'stop', 'ghost')); if (dead) return; const level = wave($('#hw'), 6, 3); art = stage($('#ha'), drawing(S.set.drawing));
     try {

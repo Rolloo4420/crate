@@ -10,7 +10,7 @@ export default {
  "back": "<path d=\"M15 5l-7 7 7 7\"/>",
  "next": "<path d=\"M9 5l7 7-7 7\"/>",
  "shelf": "<path d=\"M4 4v16M9 4v16M13 5l5 15M3 20h18\"/>",
- "crate": "<path d=\"M3 9h18v11H3zM3 14h18M7 9V4M12 9V3M17 9V4\"/>",
+ "crate": "<path d=\"M4 11h16l-1.500 9h-13zM6.500 11V6h9v5M9 6V3.500h9V11M8 15.500h8\"/>",
  "mood": "<circle cx=\"8\" cy=\"9\" r=\"4.5\"/><circle cx=\"16.5\" cy=\"8\" r=\"3\"/><circle cx=\"15\" cy=\"16.5\" r=\"4.5\"/>",
  "more": "<path d=\"M5 6h14M5 12h14M5 18h14\"/>",
  "x": "<path d=\"M6 6l12 12M18 6L6 18\"/>",

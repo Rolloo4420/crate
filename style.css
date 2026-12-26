@@ -368,3 +368,5 @@ textarea.in{height:auto;min-height:92px;padding:12px 14px;line-height:1.45;resiz
 @media (max-height:700px){.hears .tip{display:none}}@media (max-height:600px){.hears:has(.art) .wave{display:none}.art{min-height:64px}}
 .acts:not(.one) .btn:last-child:nth-child(odd){grid-column:1/-1}
 .side .sheet.tocrate{overflow:hidden auto;padding-bottom:calc(var(--bot) + 14px)}.tocrate>*{flex:none}
+/* Rescan: listening to the video, explained */
+.mich{gap:12px;background:var(--sf2);flex:none}.mich .mi{flex:none;width:44px;height:44px;border-radius:50%;background:var(--o);color:var(--k);display:flex;align-items:center;justify-content:center}
