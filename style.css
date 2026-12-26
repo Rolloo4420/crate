@@ -342,5 +342,5 @@ textarea.in{height:auto;min-height:92px;padding:12px 14px;line-height:1.45;resiz
 .photo p{position:absolute;left:18px;right:18px;bottom:calc(var(--bot) + 14px);pointer-events:none;transition:opacity .15s}.photo .near p{opacity:0}
 /* the buttons of a record and of the player: small, two by two, so the tracks come first; the space between them is part of the tap */
 .acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.acts.one{grid-template-columns:minmax(0,1fr)}
-.acts .btn{position:relative;min-height:40px;padding:4px 8px;gap:7px;font-size:14px;line-height:1.15}.acts .btn svg{width:17px;height:17px;flex:none}.acts .btn::after{content:"";position:absolute;inset:-4px}
-@media (max-width:350px){.acts .btn{font-size:13px;gap:5px;padding:4px 6px}.acts .btn svg{width:15px;height:15px}}
+.acts .btn{position:relative;min-height:40px;padding:4px 8px;gap:7px;font-size:14px;line-height:1.15}.acts .btn svg{width:17px;height:17px;flex:none}.acts .btn::after{content:"";position:absolute;inset:-4px 0}
+@media (max-width:350px){.acts .btn{font-size:12.5px;letter-spacing:-.01em;gap:5px;padding:4px 5px}.acts .btn svg{width:15px;height:15px}}
