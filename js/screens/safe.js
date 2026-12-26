@@ -1,6 +1,6 @@
 import { keySheet, keysNow } from '../keyshow.js';
 import { toastUp, $, here, view, esc, ic, ib, btn, goBtn, head, tabs, field, li, bar, logo, fmt, plural, bytes, ago, openSheet, closeSheet, sheetHead, toast, ask } from '../ui.js';
-import { checkUpdate, takeUpdate } from '../updates.js';
+import { moreOpened, takeUpdate } from '../updates.js';
 import * as db from '../db.js';
 import { S, M, list, moods, real, unsaved, health, setting, start, planSplit, applySplit, clearShelves, shelves, shelfRecords, saveThing, saveRecord, putRecords, deleteRecords, deleteThing, dropPhotos, usedBytes, filtered, blank, newTrack, norm, shelfColor } from '../store.js';
 import { canFolder, folder, pickFolder, saveToFolder, planParts, buildPart, markSaved, handOver, canPick, fileName, lookInside, restoreSet, verifyFiles, unpackFiles } from '../backup.js';
@@ -49,7 +49,7 @@ const samples = () => list('records').filter(r => r.demo);
 
 /* ---- more ---- */
 export async function more() {
-  checkUpdate();
+  moreOpened();
   drive.warm(); // Google's window only opens straight from a tap, so its script has to be here already
   const h = await health(), s = samples().length;
   const line = { temporary: 'This browser is not saving anything', pending: `${plural(h.pend, 'photo')} still to bring back`, backup: `${plural(h.un, 'record is', 'records are')} not backed up yet`, meta: 'Crates or moods changed since your last backup', pack: 'This phone is low on space', split: 'Your collection is ready to be split', good: h.recs ? 'All good' : 'Nothing to look after yet' }[h.advice];

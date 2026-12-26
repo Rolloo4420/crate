@@ -1,16 +1,19 @@
-import { toast, toastUp, afterIntro, here, sheetState } from './ui.js';
+import { $, toast, toastUp, hideToast, afterIntro, here, sheetState } from './ui.js';
 /* New versions of Crate. One is fetched in the background and then waits, until the person taps Update or opens Crate again.
    It is offered again each time they come back, because a message is easy to miss. */
 let reg, had, offered = 0, checked = 0, opening = false;
+const NEWS = 'A new version of Crate is ready.';
 const take = w => w.postMessage('go');
 export const updateReady = () => !!(had && reg?.waiting);
 export const takeUpdate = () => reg?.waiting && take(reg.waiting);
 /* asks at most once a minute; a download that was cut off goes on from where it stopped */
-export function checkUpdate() { if (!reg || Date.now() - checked < 60000) return; checked = Date.now(); reg.update().catch(() => { }); }
+function checkUpdate() { if (!reg || Date.now() - checked < 60000) return; checked = Date.now(); reg.update().catch(() => { }); }
+/* the More page opens: its card says it now */
+export function moreOpened() { if ($('#toast').textContent.startsWith(NEWS)) hideToast(); checkUpdate(); }
 function offer() {
-  if (!updateReady() || document.hidden) return;
+  if (!updateReady() || document.hidden || here() === '/more') return; // More has its own card, which the message would cover
   if (toastUp()) return void setTimeout(offer, 1000); // two messages at once would hide one
-  offered = Date.now(); toast('A new version of Crate is ready.', 'Update', takeUpdate);
+  offered = Date.now(); toast(NEWS, 'Update', takeUpdate);
 }
 function ready() {
   if (!updateReady()) return;
@@ -24,7 +27,7 @@ export async function startUpdates() {
   const sw = navigator.serviceWorker; had = !!sw.controller; let once = false;
   if (document.getElementById('intro')) { opening = true; afterIntro(() => { opening = false; }); }
   sw.addEventListener('controllerchange', () => { if (had && !once) { once = true; afterIntro(() => location.reload()); } else had = true; });
-  try { reg = await sw.register('sw.js'); } catch { return; }
+  try { reg = await sw.register('sw.js'); } catch { } if (!reg) return;
   checked = Date.now(); reg.addEventListener('updatefound', () => watch(reg.installing)); watch(reg.installing);
   /* just opened, so nothing is in progress: take a waiting version straight away */
   if (updateReady()) { if (here() === '/' && !sheetState.acts) take(reg.waiting); else ready(); }

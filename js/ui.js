@@ -68,6 +68,7 @@ function showToast(msg, action, fn, small) {
   el.classList.add('on'); clearTimeout(tt); stay = small ? 3000 : action ? 8000 : 3200; tt = setTimeout(hide, stay);
 }
 let stay = 0, from = null, moved = false, gone; const hide = () => $('#toast').classList.remove('on');
+export const hideToast = hide;
 export const toastUp = () => $('#toast').classList.contains('on') || !!document.getElementById('intro');
 /* Back to its resting place at once, unseen: a new message must not fly in from where the last one was swiped to. */
 function settle(el) {
