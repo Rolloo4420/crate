@@ -264,11 +264,18 @@ textarea.in{height:auto;min-height:92px;padding:12px 14px;line-height:1.45;resiz
 .side.under .sheet{padding-top:16px}
 .side .sheet .ib,.side .sheet .seg,.side .sheet .chip:not(.on){background:var(--sf)}
 @keyframes in{from{transform:translateX(100%)}}
-.side #mixt{flex:none}.side #mixt .use{flex:1;justify-content:center;padding:0 6px}
+.side #mixt{flex:none}.side .sheet:has(#mixt){gap:8px;padding-top:calc(var(--top) + 4px)}.side.under .sheet:has(#mixt){padding-top:10px}
 .side #mixb{flex:1;min-height:0;overflow:hidden auto;overscroll-behavior:contain;margin:0 -18px;padding:0 18px var(--bot)}
-.mixr{position:relative;display:flex;flex-direction:column;gap:6px;width:100%;padding:12px 0;border-bottom:1px solid var(--line)}
-.marks{display:flex;gap:6px}.marks>span{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;white-space:nowrap;min-height:26px;padding:0 5px;border-radius:9px;background:var(--sf2);color:var(--mut);font-size:13px;font-weight:650}
-.marks>.fit{background:rgba(127,209,168,.2);color:var(--ok)}.marks>.pr{background:var(--o);color:var(--k);flex:0 0 auto;padding:0 10px}
+/* Mix next: everything on one line. The buttons look 38 px high, but take a finger from 5 px above and below as well. */
+.mixtop{display:flex;align-items:center;gap:6px}.mixtop h2{font-size:18px;white-space:nowrap;margin-right:2px}
+.mixtop button{position:relative;flex:1 1 auto;height:38px;border-radius:19px;padding:0 9px;text-align:center;font-size:13px;font-weight:600;white-space:nowrap;background:var(--sf);color:var(--ink)}.mixtop button::after{content:"";position:absolute;inset:-5px 0}
+.mixtop .use.on{background:var(--o);color:var(--k)}.mixtop .rnd{flex:none;width:38px;padding:0;display:flex;align-items:center;justify-content:center}
+.mixr{position:relative;min-width:0;text-align:left}.facts{font-weight:600;color:var(--mut);white-space:nowrap}.facts .fit{color:var(--ok)}
+.mixl .mixr{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;border-bottom:1px solid var(--line);font-size:14px}.mixl .col{gap:1px}.mixl .mut{font-size:12px}
+.mixl .facts{display:flex;flex-direction:column;align-items:flex-end;flex:none;min-width:62px;font-size:13px;line-height:17px}.mixl .facts>:last-child:not(:first-child){font-size:12px}.mixl .pr{color:var(--o);display:flex}
+.mixg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 8px;padding-top:2px}.mixg .mixr{display:block}.mixg .b{display:block;font-size:11px;margin-top:5px}
+.mixg .face{display:block;position:relative;aspect-ratio:1}.mixg .face>.cov{width:100%!important;height:100%!important}.mixg .dots{position:absolute;left:5px;bottom:5px}.mixg .facts{display:flex;gap:6px;font-size:11px}
+.mixg .pr{position:absolute;z-index:2;top:5px;left:5px;width:20px;height:20px;border-radius:50%;background:var(--o);color:var(--k);display:flex;align-items:center;justify-content:center}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 /* stickers in a track row overlap, so a long name keeps its room */
 .track .dots{gap:0}.track .dots>*+*{margin-left:-6px}
@@ -354,3 +361,4 @@ textarea.in{height:auto;min-height:92px;padding:12px 14px;line-height:1.45;resiz
 .line{display:block;width:100%}
 .two-up{flex:none;display:flex;flex-direction:column;align-items:flex-end;line-height:17px}.two-up .mut{font-size:12px}
 .bk{flex:none;white-space:nowrap}.bk .mut{margin-left:3px}.track .bpm.bk{width:auto;min-width:32px}
+@media (max-width:374px){.mixtop h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}

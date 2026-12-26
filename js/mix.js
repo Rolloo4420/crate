@@ -2,7 +2,6 @@
    Pairs the user saved come first. A missing BPM or key never rules a track out; the rest of what is known decides. */
 import { S, list, matches } from './store.js';
 import { source } from './tempo.js';
-import { gigDay } from './ui.js';
 
 /* How far a turntable's pitch slider normally goes, up or down. */
 export const REACH = .08;
@@ -43,25 +42,19 @@ export function compare(from, to, use) {
   return good ? { score: sum / all, why } : null;
 }
 
-/* The gig that is on now or next. */
-export function crateNow(now = new Date()) {
-  const since = gigDay(now);
-  return list('crates').filter(c => c.items.length && (!c.date || c.date >= since)).sort((a, b) => (a.date || '9') < (b.date || '9') ? -1 : 1)[0] || null;
-}
-
-/* The best track of each record, best first. crate limits it to that crate, where marked tracks come before the others. */
-export function suggest(rid, tid, { use, crate = null, max = 30 }) {
+/* The best track of each record in the whole collection, best first. */
+export function suggest(rid, tid, { use, max = 30 }) {
   const r = S.records.get(rid); if (!r) return [];
   const from = { r, t: r.tracks.find(t => t.id === tid) || null };
   const saved = new Map(); for (const m of matches(rid)) if (!m.mine || !tid || m.mine.id === tid) saved.set(m.r.id, [...(saved.get(m.r.id) || []), m.t?.id || null]);
-  const out = [], pool = crate ? crate.items.map(i => ({ r: S.records.get(i.rid), marks: i.marks })).filter(x => x.r) : list('records').map(x => ({ r: x, marks: [] }));
-  for (const { r: x, marks } of pool) {
+  const out = [];
+  for (const x of list('records')) {
     if (x.id === rid) continue;
     const mine = saved.get(x.id); let best = null;
     for (const t of x.tracks.length ? x.tracks : [null]) {
       const pair = !!mine && (mine.includes(t?.id || null) || mine.includes(null)), c = compare(from, { r: x, t }, use); if (!c && !pair) continue;
-      const marked = !!t && marks.includes(t.id), rank = (pair ? 10 : 0) + (c?.score || 0) + (marked ? .1 : 0);
-      if (!best || rank > best.rank) best = { r: x, t, pair, marked, rank, score: c?.score || 0, why: c?.why || { mood: null, bpm: pitch(from.t?.bpm, t?.bpm), key: null } };
+      const rank = (pair ? 10 : 0) + (c?.score || 0);
+      if (!best || rank > best.rank) best = { r: x, t, pair, rank, score: c?.score || 0, why: c?.why || { mood: null, bpm: pitch(from.t?.bpm, t?.bpm), key: null } };
     }
     if (best) out.push(best);
   }
