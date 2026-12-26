@@ -1,8 +1,9 @@
-import { $, $$, view, esc, ic, ib, btn, head, tabs, field, openSheet, closeSheet, sheetHead, sheetState, today, gigDay, isTonight, dayName, plural, uid, ask, toast, li, showChip } from '../ui.js';
+import { $, $$, here, view, esc, ic, ib, btn, head, tabs, field, openSheet, closeSheet, sheetHead, sheetState, today, gigDay, isTonight, dayName, plural, uid, ask, toast, li, showChip } from '../ui.js';
 import { S, list, crateRecords, marksIn, saveThing, deleteThing, filtered, M, moods, matches } from '../store.js';
 import { keyTag } from '../keyshow.js';
 import { cover, small, dots, fill, grid } from '../covers.js';
-import { go, back, render } from '../app.js';
+import { go, back, render, fail } from '../app.js';
+import { dragSort } from '../dragsort.js';
 import { underVideo } from './mix.js';
 import { fresh, tidy, moodChips, toggleMood, filterSheet, isOn } from './shelf.js';
 
@@ -10,14 +11,33 @@ const recsOf = c => crateRecords(c).map(x => x.r), when = c => c.date ? dayName(
 const fan = c => { const x = recsOf(c).slice(0, 3); return `<div class="fan">${(x.length ? x : [null]).map((r, k) => cover(r, `left:${k * 20}px;border-radius:5px`)).join('')}</div>`; };
 const counts = c => `${plural(recsOf(c).length, 'record')}${marksIn(c) ? `, ${plural(marksIn(c), 'track')} marked` : ''}`;
 
+/* Crates still to come: by date until you drag them into your own order (pos). One made after that has no place yet, so it comes first. */
+const byDate = (a, b) => (a.date || '9') < (b.date || '9') ? -1 : 1, place = c => Number.isFinite(c.pos) ? c.pos : -1;
+const coming = () => { const t = gigDay(); return list('crates').filter(c => !c.date || c.date >= t).sort((a, b) => place(a) - place(b) || byDate(a, b)); };
+async function setOrder(ids) { for (const [i, id] of ids.entries()) { const c = S.crates.get(id); if (c && c.pos !== i) await saveThing('crates', { ...c, pos: i }); } }
+let editing = false;
+function arrange(next, past) {
+  const row = (c, move) => `<div class="oi ei ${move ? 'mv' : ''}" data-k="${esc(c.id)}"><button type="button" class="ib plain bin" data-a="del" data-v="${esc(c.id)}" aria-label="Delete ${esc(c.name)}">${ic('trash', 21)}</button><span class="col grow"><span class="b cut" style="font-size:15px">${esc(c.name)}</span><span class="mut cut" style="font-size:12px">${when(c)}, ${plural(recsOf(c).length, 'record')}</span></span><button type="button" class="ib plain mut" data-a="ed" data-v="${esc(c.id)}" aria-label="Name and date of ${esc(c.name)}">${ic('edit', 20)}</button>${move ? `<button type="button" class="ib plain grip mut" aria-label="Move ${esc(c.name)}. Use the arrow keys.">${ic('drag', 22)}</button>` : ''}</div>`;
+  return {
+    keep: true,
+    html: `<main class="page">${head('Edit crates', false, '<button type="button" class="link" data-a="done">Done</button>')}${next.length > 1 ? '<p class="mut sm" style="margin-top:-6px">Drag to change the order. The first one is the big card.</p>' : ''}<div class="col" style="gap:8px" id="cl">${next.map(c => row(c, next.length > 1)).join('')}</div>${past.length ? `<h2 style="margin-top:6px">Past gigs</h2><div class="col" style="gap:8px">${past.map(c => row(c)).join('')}</div>` : ''}</main>${tabs('Crates')}`,
+    after: el => { if (next.length > 1) dragSort($('#cl', el), '.mv', '.grip', ids => setOrder(ids).catch(fail), true); },
+    leave: () => { if (here() !== '/crates') editing = false; },
+    acts: {
+      done: () => { editing = false; return render(); }, ed: b => editSheet(S.crates.get(b.dataset.v), render),
+      del: async b => { const c = S.crates.get(b.dataset.v); if (c && await ask(`Delete ${esc(c.name)}?`, 'Your records stay on the shelf.', 'Delete it', true)) { await deleteThing('crates', c.id); return render(); } }
+    }
+  };
+}
+
 export function main() {
-  const t = gigDay(), all = list('crates'), next = all.filter(c => !c.date || c.date >= t).sort((a, b) => (a.date || '9') < (b.date || '9') ? -1 : 1), past = all.filter(c => c.date && c.date < t).sort((a, b) => a.date < b.date ? 1 : -1), hero = next[0];
+  const t = gigDay(), all = list('crates'), next = coming(), past = all.filter(c => c.date && c.date < t).sort((a, b) => a.date < b.date ? 1 : -1), hero = next[0]; if (!all.length) editing = false; if (editing) return arrange(next, past);
   const row = c => `<button type="button" class="row" style="width:100%;gap:16px" data-go="/crate/${esc(c.id)}">${fan(c)}<span class="col grow"><span class="b cut" style="font-size:16px">${esc(c.name)}</span><span class="mut sm">${when(c)}, ${plural(recsOf(c).length, 'record')}</span></span></button>`;
   return {
     keep: true,
-    html: `<main class="page">${head('Crates', false, ib('plus', 'New crate', 'data-a="new"'))}${hero ? `<button type="button" class="card l" style="border-radius:20px;gap:16px" data-go="/crate/${esc(hero.id)}"><span class="row"><span class="col grow"><span class="b">${isTonight(hero) ? 'Tonight' : hero.date ? 'Next, ' + when(hero) : 'Next'}</span><span class="fam" style="font-size:28px;overflow-wrap:anywhere">${esc(hero.name)}</span><span>${counts(hero)}</span></span>${ic('next')}</span>${recsOf(hero).length ? `<span class="four">${recsOf(hero).slice(0, 4).map(r => cover(r)).join('')}</span>` : ''}</button>` : `<div class="empty">${ic('crate', 56)}<h2 style="font-size:22px">Pack for a gig</h2><p class="mut lg">A crate holds the records you want to bring. Add as many as you like, then mark the tracks you plan to play.</p>${btn('New crate', 'new', '', 'plus', 'style="width:220px"')}</div>`}
+    html: `<main class="page">${head('Crates', false, (all.length ? '<button type="button" class="link" data-a="edit">Edit</button>' : '') + ib('plus', 'New crate', 'data-a="new"'))}${hero ? `<button type="button" class="card l" style="border-radius:20px;gap:16px" data-go="/crate/${esc(hero.id)}"><span class="row"><span class="col grow"><span class="b">${isTonight(hero) ? 'Tonight' : hero.date ? 'Next, ' + when(hero) : 'Next'}</span><span class="fam" style="font-size:28px;overflow-wrap:anywhere">${esc(hero.name)}</span><span>${counts(hero)}</span></span>${ic('next')}</span>${recsOf(hero).length ? `<span class="four">${recsOf(hero).slice(0, 4).map(r => cover(r)).join('')}</span>` : ''}</button>` : `<div class="empty">${ic('crate', 56)}<h2 style="font-size:22px">Pack for a gig</h2><p class="mut lg">A crate holds the records you want to bring. Add as many as you like, then mark the tracks you plan to play.</p>${btn('New crate', 'new', '', 'plus', 'style="width:220px"')}</div>`}
     ${next.length > 1 ? `<h2 style="margin-top:6px">Coming up</h2>${next.slice(1).map(row).join('')}` : ''}${past.length ? `<h2 style="margin-top:6px">Past gigs</h2>${past.map(row).join('')}` : ''}</main>${tabs('Crates')}`,
-    after: fill, acts: { new: () => editSheet(null, c => go(`/crate/${c.id}/fill`)) }
+    after: fill, acts: { edit: () => { editing = true; return render(); }, new: () => editSheet(null, c => go(`/crate/${c.id}/fill`)) }
   };
 }
 
@@ -27,7 +47,7 @@ function editSheet(c, done) {
   });
 }
 export function crateSheet(rid) {
-  const t = gigDay(), cs = list('crates').filter(c => !c.date || c.date >= t).sort((a, b) => (a.date || '9') < (b.date || '9') ? -1 : 1);
+  const cs = coming();
   const put = async c => { if (!c.items.some(i => i.rid === rid)) { c.items = [...c.items, { rid, marks: [] }]; await saveThing('crates', c); } };
   if (!cs.length) return editSheet(null, async c => { await put(c); toast(`Added to ${c.name}`); });
   openSheet(`${sheetHead('Add to crate')}<div>${cs.map(c => { const on = c.items.some(i => i.rid === rid); return li('crate', esc(c.name), `${when(c)}, ${plural(recsOf(c).length, 'record')}`, `data-a="c" data-v="${esc(c.id)}"`, on ? `<span class="warn">${ic('check')}</span>` : `<span class="mut">${ic('plus', 20)}</span>`); }).join('')}</div>${btn('New crate', 'n', 'ghost')}`, {
@@ -39,7 +59,7 @@ export function crateSheet(rid) {
 /* From the player: one track into a crate. The record comes along if it is not in there yet, and the track is marked.
    It waits loose under the running order, unless the order was still asking which track of this record to play. */
 export function trackToCrate(rid, tid, player) {
-  const r = S.records.get(rid), t0 = gigDay(), cs = () => list('crates').filter(c => !c.date || c.date >= t0).sort((a, b) => (a.date || '9') < (b.date || '9') ? -1 : 1), has = c => c.items.some(i => i.rid === rid && i.marks.includes(tid)); let done; if (!r) return;
+  const r = S.records.get(rid), cs = coming, has = c => c.items.some(i => i.rid === rid && i.marks.includes(tid)); let done; if (!r) return;
   const put = async id => {
     const was = S.crates.get(id), c = structuredClone(was), it = c.items.find(i => i.rid === rid), t = r.tracks.find(x => x.id === tid), name = [t.pos, t.title].filter(Boolean).join(' ') || 'Track';
     if (it) it.marks = [...it.marks, tid]; else c.items = [...c.items, { rid, marks: [tid] }];
@@ -90,7 +110,7 @@ export function crate({ id }) {
       add: () => go(`/crate/${id}/fill`), ready: () => go(`/crate/${id}/ready`), ord: () => go(`/crate/${id}/order`), mark: b => markSheet(b.dataset.v),
       opt: () => openSheet(`${sheetHead(esc(c.name))}<div>${li('edit', 'Name and date', '', 'data-a="e"', '')}${li('crate', 'Copy to a new crate', 'Reuse these records for another gig', 'data-a="c"', '')}${c.order?.length ? li('drag', 'Drop the running order', 'The records stay in the crate', 'data-a="o"', '') : ''}${li('trash', 'Delete this crate', 'The records stay on your shelf', 'data-a="d"', '')}</div>`, {
         e: async () => { await closeSheet(); editSheet(c, render); }, o: async () => { c.order = null; await saveThing('crates', c); await closeSheet(); render(); },
-        c: async () => { await closeSheet(); const n = { ...structuredClone(c), id: uid(), name: c.name + ' again', date: '', created: Date.now() }; delete n.demo; editSheet(n, x => go('/crate/' + x.id, true)); },
+        c: async () => { await closeSheet(); const n = { ...structuredClone(c), id: uid(), name: c.name + ' again', date: '', created: Date.now() }; delete n.demo; delete n.pos; editSheet(n, x => go('/crate/' + x.id, true)); },
         d: async () => { await closeSheet(); if (await ask(`Delete ${esc(c.name)}?`, 'Your records stay on the shelf.', 'Delete it', true)) { await deleteThing('crates', id); go('/crates', true); } }
       })
     }
