@@ -47,8 +47,8 @@ export function fill_({ id }) {
 export { fill_ as fill };
 
 export function crate({ id }) {
-  const c = S.crates.get(id); if (!c) return null; const xs = crateRecords(c);
-  const row = ({ i, r }) => { const mk = r.tracks.filter(t => i.marks.includes(t.id)); return `<div class="row sep" style="min-height:76px"><button type="button" class="row grow" style="padding:9px 0" data-go="/record/${esc(r.id)}">${small(r, 56)}<span class="col grow"><span class="b cut" style="font-size:16px">${esc(r.title || 'Untitled')}</span>${mk.length ? `<span class="row sm" style="gap:6px"><span class="warn">${ic('star', 14)}</span><span class="cut">${esc(mk.map(t => `${t.pos} ${t.title}`).join(', '))}</span></span>` : `<span class="mut sm cut">${esc(r.artist)}</span>`}</span>${dots(r.moods, 16, 3)}</button>${ib(mk.length ? 'star' : 'mark', mk.length ? 'Change marked tracks' : 'Mark a track', `data-a="mark" data-v="${esc(r.id)}" style="color:var(${mk.length ? '--o' : '--mut'});margin-right:-10px"`, 'plain')}</div>`; };
+  const c = S.crates.get(id); if (!c) return null; const xs = crateRecords(c), line = chart(inOrder(c), true);
+  const row = ({ i, r }) => { const mk = r.tracks.filter(t => i.marks.includes(t.id)); return `<div class="row sep packed"><button type="button" class="row grow" data-go="/record/${esc(r.id)}">${small(r, 56)}<span class="col grow"><span class="b cut">${esc(r.title || 'Untitled')}</span>${mk.length ? `<span class="row s" style="gap:6px"><span class="warn">${ic('star', 14)}</span><span class="cut">${esc(mk.map(t => `${t.pos} ${t.title}`).join(', '))}</span></span>` : `<span class="mut s cut">${esc(r.artist)}</span>`}</span>${dots(r.moods, 16, 3)}</button>${ib(mk.length ? 'star' : 'mark', mk.length ? 'Change marked tracks' : 'Mark a track', `data-a="mark" data-v="${esc(r.id)}" style="color:var(${mk.length ? '--o' : '--mut'});margin-right:-10px"`, 'plain')}</div>`; };
   const again = () => setTimeout(render, 40);
   const markSheet = rid => {
     const it = c.items.find(i => i.rid === rid), r = S.records.get(rid);
@@ -61,8 +61,8 @@ export function crate({ id }) {
   };
   return {
     keep: true, back: () => go('/crates', true),
-    html: `<main class="page ${xs.length ? 'foot1' : ''}" style="gap:12px">${head(esc(c.name), true, ib('more', 'Crate options', 'data-a="opt"') + ib('plus', 'Add records', `data-go="/crate/${esc(id)}/fill"`))}<div class="row" style="gap:18px;font-size:16px"><span><b>${recsOf(c).length}</b> records</span><span><b>${marksIn(c)}</b> marked tracks</span><span class="mut grow" style="text-align:right">${isTonight(c) ? 'Tonight' : when(c)}</span></div>
-    <div>${xs.map(row).join('') || `<div class="empty"><p class="mut lg">Nothing packed yet.</p>${btn('Add records', 'add', '', 'plus', 'style="width:220px"')}</div>`}</div></main>${xs.length ? `<div class="foot base">${c.order?.length ? btn('See the running order', 'ord') : btn('Crate is ready', 'ready')}</div>` : tabs('Crates')}`,
+    html: `<main class="page ${xs.length ? 'foot1' : ''}" style="gap:12px">${head(esc(c.name), true, ib('more', 'Crate options', 'data-a="opt"') + ib('plus', 'Add records', `data-go="/crate/${esc(id)}/fill"`))}<div class="tally"><span><b>${recsOf(c).length}</b> records</span><span><b>${marksIn(c)}</b> marked tracks</span><span class="mut">${isTonight(c) ? 'Tonight' : when(c)}</span></div>
+    <div>${xs.map(row).join('') || `<div class="empty"><p class="mut lg">Nothing packed yet.</p>${btn('Add records', 'add', '', 'plus', 'style="width:220px"')}</div>`}</div></main>${xs.length ? `<div class="foot base">${line ? `<button type="button" class="line" data-a="ord" aria-label="See the running order">${line}</button>` : ''}${c.order?.length ? btn('See the running order', 'ord') : btn('Crate is ready', 'ready')}</div>` : tabs('Crates')}`,
     after: fill,
     acts: {
       add: () => go(`/crate/${id}/fill`), ready: () => go(`/crate/${id}/ready`), ord: () => go(`/crate/${id}/order`), mark: b => markSheet(b.dataset.v),
@@ -79,29 +79,35 @@ export function crate({ id }) {
 function remark(order, rid, tid, off) {
   if (!order) return order;
   if (off) return order.filter(o => o.tid !== tid || !order.some(x => x !== o && x.rid === rid)).map(o => o.tid === tid ? { rid, tid: null } : o);
-  const k = order.findIndex(o => o.rid === rid && !o.tid); return k < 0 ? order : order.map((o, i) => i === k ? { rid, tid } : o);
+  const k = order.findIndex(o => o.rid === rid && !o.tid && !o.whole); return k < 0 ? order : order.map((o, i) => i === k ? { rid, tid } : o);
 }
 
 export function ready({ id }) {
   const c = S.crates.get(id); if (!c) return null; const x = recsOf(c), p = x.slice(0, 5), m = (p.length - 1) / 2;
   return {
     html: `<main class="full center" style="justify-content:center;gap:16px;align-items:center"><div class="pile" style="width:${132 + (p.length - 1) * 42}px">${p.map((r, k) => cover(r, `left:${k * 42}px;top:${Math.abs(k - m) * 11}px;transform:rotate(${(k - m) * 5}deg)`)).join('')}</div><h1 style="font-size:30px">Your crate is ready</h1><p class="mut lg">${plural(x.length, 'record is', 'records are')} packed for ${esc(c.name)}. Want to plan the order you play them in?</p><div class="col" style="gap:10px;width:100%;margin-top:18px">${btn('Plan a running order', 'y')}${btn('Keep it loose', 'n', 'ghost')}</div><p class="mut sm">You can change this at any time.</p></main>`,
-    after: fill, acts: { y: async () => { if (!c.order?.length) { const mk = crateRecords(c).flatMap(({ i }) => i.marks.map(t => ({ rid: i.rid, tid: t }))); c.order = mk.length ? mk : c.items.map(i => ({ rid: i.rid, tid: null })); await saveThing('crates', c); } go(`/crate/${id}/order`, true); }, n: () => back('/crate/' + id) }
+    after: fill, acts: { y: async () => { if (!c.order?.length) { const mk = crateRecords(c).flatMap(({ i }) => i.marks.map(t => ({ rid: i.rid, tid: t }))); c.order = mk.length ? mk : c.items.map(i => entry(i.rid)); await saveThing('crates', c); } go(`/crate/${id}/order`, true); }, n: () => back('/crate/' + id) }
   };
+}
+
+/* One line of a running order: a track, a whole record if the person chose that (whole), or a record still waiting for its track. */
+const info = o => { const r = S.records.get(o.rid), t = r.tracks.find(x => x.id === o.tid); return { r, t, ask: !t && !o.whole && r.tracks.length > 0, bpm: t ? t.bpm : r.tracks.find(x => x.bpm)?.bpm, moods: t?.moods.length ? t.moods : r.moods }; };
+const entry = (rid, tid = null) => { const t = S.records.get(rid)?.tracks || []; return { rid, tid: tid || (t.length === 1 ? t[0].id : null) }; };
+const inOrder = c => (c.order || []).filter(o => S.records.has(o.rid));
+function chart(O, mini) {
+  const p = O.map(info).map((x, i) => ({ ...x, i })).filter(x => x.bpm); if (p.length < 2) return mini || p.length || !O.length ? '' : `<p class="mut sm">Add BPM to your tracks to see how the set moves.</p>`;
+  const lo = Math.min(...p.map(x => x.bpm)), hi = Math.max(...p.map(x => x.bpm)), H = mini ? 52 : 74, X = i => 14 + i * 326 / Math.max(1, O.length - 1), Y = b => hi === lo ? H / 2 : H - 14 - (b - lo) / (hi - lo) * (H - 28), many = p.length > 16;
+  const svg = `<svg role="img" aria-label="BPM from ${p[0].bpm} at the start to ${p.at(-1).bpm} at the end" width="100%" viewBox="0 0 354 ${H}" style="display:block"><path d="M${p.map(x => `${X(x.i).toFixed(1)} ${Y(x.bpm).toFixed(1)}`).join('L')}" fill="none" stroke="var(--ink)" stroke-width="${mini ? 2.5 : 3}" stroke-linejoin="round"/>${p.map(x => `<circle cx="${X(x.i).toFixed(1)}" cy="${Y(x.bpm).toFixed(1)}" r="${many ? 5 : mini ? 6.5 : 8}" fill="${esc(M(x.moods)[0]?.color || '#c2bbb7')}" stroke="var(${mini ? '--sf' : '--bg'})" stroke-width="${mini ? 2.5 : 3}"/>`).join('')}</svg>`;
+  return mini ? svg : `${svg}<div class="row mut xs num" style="justify-content:space-between;margin-top:-4px"><span>${lo} BPM slowest</span><span>${hi} fastest</span></div>`;
 }
 
 export function order({ id }) {
   const c = S.crates.get(id); if (!c) return null;
-  const ok = (c.order || []).filter(o => S.records.has(o.rid)); let O = ok.map(o => ({ ...o }));
-  const info = o => { const r = S.records.get(o.rid), t = r.tracks.find(x => x.id === o.tid); return { r, t, bpm: t ? t.bpm : r.tracks.find(x => x.bpm)?.bpm, moods: t?.moods.length ? t.moods : r.moods }; };
-  const chart = () => {
-    const p = O.map(info).map((x, i) => ({ ...x, i })).filter(x => x.bpm); if (p.length < 2) return p.length || !O.length ? '' : `<p class="mut sm">Add BPM to your tracks to see how the set moves.</p>`;
-    const lo = Math.min(...p.map(x => x.bpm)), hi = Math.max(...p.map(x => x.bpm)), X = i => 14 + i * 326 / Math.max(1, O.length - 1), Y = b => hi === lo ? 37 : 60 - (b - lo) / (hi - lo) * 46;
-    return `<svg role="img" aria-label="BPM from ${p[0].bpm} at the start to ${p.at(-1).bpm} at the end" width="100%" viewBox="0 0 354 74"><path d="M${p.map(x => `${X(x.i).toFixed(1)} ${Y(x.bpm).toFixed(1)}`).join('L')}" fill="none" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round"/>${p.map(x => `<circle cx="${X(x.i).toFixed(1)}" cy="${Y(x.bpm).toFixed(1)}" r="${p.length > 16 ? 5 : 8}" fill="${esc(M(x.moods)[0]?.color || '#c2bbb7')}" stroke="var(--bg)" stroke-width="3"/>`).join('')}</svg><div class="row mut xs num" style="justify-content:space-between;margin-top:-4px"><span>${lo} BPM slowest</span><span>${hi} fastest</span></div>`;
-  };
-  const item = (o, k) => { const { r, t, bpm } = info(o), n = t?.title || r.title || 'Untitled'; return `<div class="oi" data-k="${k}"><span class="no num">${k + 1}</span><button type="button" class="row grow" style="padding:10px 0" data-a="it" data-v="${k}">${small(r, 48)}<span class="col grow"><span class="b cut" style="font-size:16px">${esc(n)}</span><span class="mut sm cut">${t ? `${esc(t.pos)}, ${esc(r.title)}` : esc(r.artist)}</span></span><span class="num">${bpm || ''}</span></button><button type="button" class="ib plain grip mut" aria-label="Move ${esc(n)}. Use the arrow keys." data-g="${k}">${ic('drag')}</button></div>`; };
-  const loose = () => crateRecords(c).filter(({ i }) => !O.some(o => o.rid === i.rid));
-  const body = () => `<div id="ch">${chart()}</div><div class="ord">${O.map(item).join('')}</div>${loose().length ? `<h2 style="margin-top:10px">Still loose in the crate</h2><div>${loose().map(({ r }) => `<button type="button" class="row sep" style="width:100%;min-height:64px" data-a="in" data-v="${esc(r.id)}">${small(r, 44)}<span class="col grow"><span class="b cut">${esc(r.title)}</span><span class="mut sm cut">${esc(r.artist)}</span></span><span class="mut">${ic('plus', 20)}</span></button>`).join('')}</div>` : ''}`;
+  let O = inOrder(c).map(o => ({ ...o }));
+  const item = (o, k) => { const { r, t, bpm, ask: wait } = info(o), n = t?.title || r.title || 'Untitled'; return `<div class="oi" data-k="${k}"><span class="no num">${k + 1}</span><button type="button" class="row grow" data-a="it" data-v="${k}">${small(r, 48)}<span class="col grow"><span class="b cut">${esc(n)}</span><span class="mut cut s">${t ? esc([t.pos, r.title].filter(Boolean).join(', ')) : wait ? 'No track yet' : esc(r.artist)}</span></span>${wait ? '<span class="which">Which track?</span>' : `<span class="num">${bpm || ''}</span>`}</button><button type="button" class="ib plain grip mut" aria-label="Move ${esc(n)}. Use the arrow keys." data-g="${k}">${ic('drag')}</button></div>`; };
+  /* a marked track that is not in the order yet waits below, also when another track of its record is already in */
+  const loose = () => crateRecords(c).flatMap(({ i, r }) => { const mine = O.filter(o => o.rid === r.id), mk = r.tracks.filter(t => i.marks.includes(t.id)); return mk.length ? mine.some(o => o.whole) ? [] : mk.filter(t => !mine.some(o => o.tid === t.id)).map(t => ({ r, t })) : mine.length ? [] : [{ r }]; });
+  const body = () => { const l = loose(); return `<div id="ch">${chart(O)}</div><div class="ord">${O.map(item).join('')}</div>${l.length ? `<h2 style="margin-top:10px">Still loose in the crate</h2><div class="loose">${l.map(({ r, t }) => `<button type="button" class="row sep" data-a="in" data-v="${esc(r.id)}" data-t="${esc(t?.id || '')}">${small(r, 44)}<span class="col grow"><span class="b cut">${esc(t?.title || r.title || 'Untitled')}</span><span class="mut cut s">${t ? esc([t.pos, r.title].filter(Boolean).join(', ')) : esc(r.artist)}</span></span><span class="mut">${ic('plus', 20)}</span></button>`).join('')}</div>` : ''}`; };
   const paint = () => { const b = $('#bd'); b.innerHTML = body(); fill(b); }, move = (a, b) => { if (b < 0 || b >= O.length || a === b) return; O.splice(b, 0, O.splice(a, 1)[0]); save(); paint(); };
   /* every change is kept at once, so closing Crate halfway loses nothing */
   const save = () => { const now = S.crates.get(id); if (!now) return; now.order = O.map(o => ({ ...o })); return saveThing('crates', now); };
@@ -120,11 +126,11 @@ export function order({ id }) {
     },
     acts: {
       save: async () => { await save(); toast('Order saved'); back('/crate/' + id); },
-      in: b => { const it = c.items.find(i => i.rid === b.dataset.v); O.push(...(it.marks.length ? it.marks.map(t => ({ rid: it.rid, tid: t })) : [{ rid: it.rid, tid: null }])); save(); paint(); },
+      in: b => { O.push(entry(b.dataset.v, b.dataset.t)); save(); paint(); },
       it: b => {
         const k = +b.dataset.v, { r, t } = info(O[k]);
-        openSheet(`${sheetHead(esc(t?.title || r.title))}<div class="lab">Which track?</div><div class="wrap">${[{ id: '', pos: '', title: 'Whole record' }, ...r.tracks].map(x => `<button type="button" class="chip ${(O[k].tid || '') === x.id ? 'on' : ''}" data-a="t" data-v="${esc(x.id)}"><span>${esc(`${x.pos} ${x.title}`.trim())}</span></button>`).join('')}</div><div class="row" style="gap:10px">${btn('Open record', 'open', 'ghost')}${btn('Take out of order', 'x', 'ghost')}</div>`, {
-          t: async y => { O[k].tid = y.dataset.v || null; save(); await closeSheet(); paint(); }, x: async () => { O.splice(k, 1); save(); await closeSheet(); paint(); }, open: async () => { await closeSheet(); go('/record/' + r.id); }
+        openSheet(`${sheetHead(esc(t?.title || r.title))}<div class="lab">Which track?</div><div class="wrap">${[{ id: '', pos: '', title: 'Whole record' }, ...r.tracks].map(x => `<button type="button" class="chip ${(x.id ? O[k].tid === x.id : !O[k].tid && !info(O[k]).ask) ? 'on' : ''}" data-a="t" data-v="${esc(x.id)}"><span>${esc(`${x.pos} ${x.title}`.trim())}</span></button>`).join('')}</div><div class="row" style="gap:10px">${btn('Open record', 'open', 'ghost')}${btn('Take out of order', 'x', 'ghost')}</div>`, {
+          t: async y => { O[k] = y.dataset.v ? { rid: r.id, tid: y.dataset.v } : { rid: r.id, tid: null, whole: true }; save(); await closeSheet(); paint(); }, x: async () => { O.splice(k, 1); save(); await closeSheet(); paint(); }, open: async () => { await closeSheet(); go('/record/' + r.id); }
         });
       }
     }
