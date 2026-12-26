@@ -1,5 +1,5 @@
 import { keySheet, keysNow } from '../keyshow.js';
-import { $, here, view, esc, ic, ib, btn, goBtn, head, tabs, field, li, bar, logo, fmt, plural, bytes, ago, openSheet, closeSheet, sheetHead, toast, ask } from '../ui.js';
+import { toastUp, $, here, view, esc, ic, ib, btn, goBtn, head, tabs, field, li, bar, logo, fmt, plural, bytes, ago, openSheet, closeSheet, sheetHead, toast, ask } from '../ui.js';
 import * as db from '../db.js';
 import { S, M, list, moods, real, unsaved, health, setting, start, planSplit, applySplit, clearShelves, shelves, shelfRecords, saveThing, saveRecord, putRecords, deleteRecords, deleteThing, dropPhotos, usedBytes, filtered, blank, newTrack, norm, shelfColor } from '../store.js';
 import { canFolder, folder, pickFolder, saveToFolder, planParts, buildPart, markSaved, handOver, canPick, fileName, lookInside, restoreSet, verifyFiles, unpackFiles } from '../backup.js';
@@ -285,6 +285,7 @@ export async function boot() {
   const auto = async () => {
     if (document.hidden || PREVIEW || !due()) return;
     if (/^\/(add|rescan)/.test(here())) return soon(30000); // not over the search box
+    if (toastUp()) return soon(3000); // not over another message, such as the one about a new version
     if (S.set.drive && drive.available()) {
       if (drive.running()) return; if (drive.signedIn()) return drive.backup().catch(e => { if (!e.signin) fail(e); });
       if (Date.now() - asked < 36e5) return; asked = Date.now(); drive.warm(); return toast('New changes to back up', 'Back up', () => driveNow().catch(fail));

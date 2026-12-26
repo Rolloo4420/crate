@@ -13,6 +13,7 @@ import * as crates from './screens/crates.js';
 import * as pairs from './screens/pairs.js';
 import * as collection from './screens/collection.js';
 import { wake } from './collection.js';
+import { startUpdates } from './updates.js';
 import { tv } from './player.js';
 import { way } from './screens/where.js';
 import * as safe from './screens/safe.js';
@@ -102,15 +103,5 @@ export function fail(x) {
   safe.boot(); wake();
   /* the video player is made ready now, so that the first Listen does not have to wait for it */
   if (!PREVIEW) afterIntro(() => setTimeout(() => { if (store.S.records.size && ['', 'yt'].includes(way()) && !navigator.connection?.saveData) tv.warm(); }, 800));
-  if (!PREVIEW && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    const had = !!navigator.serviceWorker.controller; let once = false;
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !once) { once = true; afterIntro(() => location.reload()); } });
-    navigator.serviceWorker.register('sw.js').then(r => {
-      const offer = w => toast('A new version of Crate is ready.', 'Update', () => w.postMessage('go'));
-      /* just opened, so nothing is in progress: take a waiting version straight away */
-      if (r.waiting && had) { if (here() === '/' && !sheetState.acts) r.waiting.postMessage('go'); else offer(r.waiting); }
-      let seen = Date.now(); document.addEventListener('visibilitychange', () => { if (document.hidden || Date.now() - seen < 60000) return; seen = Date.now(); if (r.waiting) offer(r.waiting); else r.update().catch(() => { }); });
-      r.addEventListener('updatefound', () => { const w = r.installing; w?.addEventListener('statechange', () => w.state === 'installed' && navigator.serviceWorker.controller && offer(w)); });
-    }).catch(() => { });
-  }
+  if (!PREVIEW) startUpdates();
 })();
