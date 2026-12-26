@@ -38,5 +38,8 @@ export default {
  "down": "<path d=\"M6 9l6 6 6-6\"/>",
  "photo": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><circle cx=\"8.500\" cy=\"10\" r=\"1.500\"/><path d=\"M4 18l6-5 4 3 3-2 4 4\"/>",
  "note": "<path d=\"M5 4h14v11l-5 5H5zM19 15h-5v5M8.500 9h7M8.500 13h4\"/>",
+ "hills": "<path d=\"M3 9h4l3-5 3 5h8M3 14h5l3-4 2 3 2-2 2 3h4M3 19h6l2-3 2 3h8\"/>",
+ "smile": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M9 8.500v2M15 8.500v2M7.500 14c2 3.300 7 3.300 9 0\"/>",
+ "pads": "<path d=\"M4 5h4v5H4zM10 5h4v5h-4zM16 5h4v5h-4zM4 14h4v5H4zM10 14h4v5h-4zM16 14h4v5h-4z\"/>",
  "info": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 11v5M12 7.500v.1\"/>"
 };

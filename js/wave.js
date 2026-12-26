@@ -1,6 +1,6 @@
 /* The moving waveform while Crate listens. A bar gets its height once and keeps it while it glides to the left, so nothing blinks. */
-const STEP = 120, PITCH = 8, BAR = 4; // milliseconds per bar, pixels from bar to bar, bar width
-export function wave(el) {
+const STEP = 120; // milliseconds per bar
+export function wave(el, PITCH = 8, BAR = 4) { // pixels from bar to bar, bar width
   const c = document.createElement('canvas'), g = c.getContext('2d'), ink = getComputedStyle(el).color, t0 = performance.now(), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
   const now = () => (performance.now() - t0) / STEP, bars = []; let loud = .001, w = 0, h = 0; el.replaceChildren(c);
   const draw = () => {

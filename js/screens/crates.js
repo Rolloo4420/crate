@@ -1,8 +1,9 @@
-import { $, $$, view, esc, ic, ib, btn, head, tabs, field, openSheet, closeSheet, sheetHead, today, gigDay, isTonight, dayName, plural, uid, ask, toast, li } from '../ui.js';
+import { $, $$, view, esc, ic, ib, btn, head, tabs, field, openSheet, closeSheet, sheetHead, sheetState, today, gigDay, isTonight, dayName, plural, uid, ask, toast, li } from '../ui.js';
 import { S, list, crateRecords, marksIn, saveThing, deleteThing, filtered, M, moods, matches } from '../store.js';
 import { keyTag } from '../keyshow.js';
 import { cover, small, dots, fill, grid } from '../covers.js';
 import { go, back, render } from '../app.js';
+import { underVideo } from './mix.js';
 import { fresh, tidy, moodChips, toggleMood, filterSheet, isOn } from './shelf.js';
 
 const recsOf = c => crateRecords(c).map(x => x.r), when = c => c.date ? dayName(c.date) : 'No date yet';
@@ -33,6 +34,26 @@ export function crateSheet(rid) {
     c: async b => { const c = S.crates.get(b.dataset.v), on = c.items.some(i => i.rid === rid); if (on) { c.items = c.items.filter(i => i.rid !== rid); if (c.order) c.order = c.order.filter(o => o.rid !== rid); await saveThing('crates', c); } else await put(c); await closeSheet(); toast(on ? `Taken out of ${c.name}` : `Added to ${c.name}`); },
     n: async () => { await closeSheet(); editSheet(null, async c => { await put(c); toast(`Added to ${c.name}`); }); }
   });
+}
+
+/* From the player: one track into a crate. The record comes along if it is not in there yet, and the track is marked.
+   It waits loose under the running order, unless the order was still asking which track of this record to play. */
+export function trackToCrate(rid, tid, player) {
+  const r = S.records.get(rid), t0 = gigDay(), cs = () => list('crates').filter(c => !c.date || c.date >= t0).sort((a, b) => (a.date || '9') < (b.date || '9') ? -1 : 1), has = c => c.items.some(i => i.rid === rid && i.marks.includes(tid)); let done; if (!r) return;
+  const put = async id => {
+    const was = S.crates.get(id), c = structuredClone(was), it = c.items.find(i => i.rid === rid), t = r.tracks.find(x => x.id === tid), name = [t.pos, t.title].filter(Boolean).join(' ') || 'Track';
+    if (it) it.marks = [...it.marks, tid]; else c.items = [...c.items, { rid, marks: [tid] }];
+    c.order = remark(c.order, rid, tid); await saveThing('crates', c); if (sheetState.acts) await closeSheet();
+    toast(`${name} is in ${c.name}`, 'Undo', async () => { const now = S.crates.get(id); if (!now) return; const i = now.items.find(x => x.rid === rid), n = structuredClone(now); if (!i) return; if (it) n.items.find(x => x.rid === rid).marks = i.marks.filter(x => x !== tid); else n.items = n.items.filter(x => x.rid !== rid); if (n.order) n.order = was.order?.some(o => o.rid === rid) ? remark(n.order, rid, tid, true) : n.order.filter(o => o.rid !== rid); await saveThing('crates', n); });
+  };
+  const html = () => `${sheetHead('Add to a crate')}<div class="row" style="gap:12px;margin-top:-6px">${small(r, 48)}<span class="col grow" style="gap:1px"><span class="b cut">${esc(r.title || 'Untitled')}</span><span class="mut s cut">${esc(r.artist)}</span></span></div>${r.tracks.length > 1 ? `<div class="chips slim" role="group" aria-label="Track to add">${r.tracks.map(t => `<button type="button" class="chip ${t.id === tid ? 'on' : ''}" aria-pressed="${t.id === tid}" data-a="tr" data-v="${esc(t.id)}"><span>${esc(`${t.pos} ${t.title}`.trim() || 'Untitled')}</span></button>`).join('')}</div>` : ''}
+    <div id="tc">${cs().map(c => li('crate', esc(c.name), `${when(c)}, ${plural(recsOf(c).length, 'record')}`, `data-a="c" data-v="${esc(c.id)}"${has(c) ? ' aria-label="' + esc(c.name) + ', already has this track"' : ''}`, `<span style="color:var(--o)">${ic(has(c) ? 'check' : 'plus', 20)}</span>`)).join('') || '<p class="mut">You have no crates coming up yet.</p>'}</div>${btn('New crate', 'n', 'ghost')}`;
+  const draw = s => { const x = $('.chips', s)?.scrollLeft; s.innerHTML = html(); if (x) $('.chips', s).scrollLeft = x; fill(s); };
+  openSheet('', {
+    tr: b => { tid = b.dataset.v; const s = $('.sheet'); draw(s); $('.chip.on', s)?.focus({ preventScroll: true }); },
+    c: async b => { const c = S.crates.get(b.dataset.v); if (has(c)) return toast(`Already in ${c.name}`); b.disabled = true; await put(c.id); },
+    n: async () => { await closeSheet(); editSheet(null, c => put(c.id)); }
+  }, s => { s.setAttribute('aria-label', 'Add to a crate'); s.classList.add('tocrate'); done = underVideo(s, player); draw(s); $('.chip.on', s)?.scrollIntoView({ block: 'nearest', inline: 'center' }); }, () => done?.());
 }
 
 let CF = null;
