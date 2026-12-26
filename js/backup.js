@@ -8,7 +8,7 @@ const PART = 1e8;
 const LOCAL = ['bk', 'loc', 'demo'];
 const strip = r => { const o = { ...r }; LOCAL.forEach(k => delete o[k]); return o; };
 const keep = k => list(k).filter(x => !x.demo).map(strip);
-export const snapshot = (recs = real()) => ({ app: 'crate', v: 1, made: Date.now(), records: recs.map(strip), moods: keep('moods'), crates: keep('crates').map(c => ({ ...c, items: c.items.filter(i => !S.records.get(i.rid)?.demo) })), shelves: keep('shelves'), pairs: list('pairs').filter(p => ![p.a, p.b].some(x => S.records.get(x.rid)?.demo)), split: S.set.split || null, corner: S.set.corner || '', dels: { ...S.dels } });
+export const snapshot = (recs = real()) => ({ app: 'crate', v: 1, made: Date.now(), records: recs.map(strip), moods: keep('moods'), crates: keep('crates').map(c => ({ ...c, items: c.items.filter(i => !S.records.get(i.rid)?.demo) })), shelves: keep('shelves'), pairs: list('pairs').filter(p => ![p.a, p.b].some(x => S.records.get(x.rid)?.demo)), split: S.set.split || null, corner: S.set.corner || '', keys: S.set.keys || '', dels: { ...S.dels } });
 
 /* Backups are files anyone could have edited, so every value is checked on the way in. */
 const str = (x, n = 300) => typeof x === 'string' ? x.slice(0, n) : typeof x === 'number' ? String(x) : '';
@@ -23,7 +23,7 @@ export function clean(d) {
   if (!d || d.app !== 'crate' || !Array.isArray(d.records)) throw new Error('This is not a Crate backup.');
   if (d.v > 1) throw new Error('This backup comes from a newer version of Crate. Update the app first.');
   return {
-    made: num(d.made), split: str(d.split, 20) || null, corner: ['tl', 'br'].includes(d.corner) ? d.corner : '',
+    made: num(d.made), split: str(d.split, 20) || null, corner: ['tl', 'br'].includes(d.corner) ? d.corner : '', keys: d.keys === 'names' ? 'names' : '',
     records: objs(d.records).map(r => oneSpeed({ ...r, tracks: objs(r.tracks) })).map(r => ({
       id: r.id, title: str(r.title), artist: str(r.artist), label: str(r.label), cat: str(r.cat, 80), year: str(r.year, 10), genre: str(r.genre, 80), barcode: str(r.barcode, 40), format: str(r.format, 120), moods: ids(r.moods), ...(r.bare === true ? { bare: true } : {}), ...(r.todo === true ? { todo: true } : {}),
       tracks: objs(r.tracks).map(t => ({ id: t.id, pos: str(t.pos, 12), title: str(t.title), bpm: num(t.bpm) || null, ...(/^([1-9]|1[0-2])[AB]$/.test(t.key) ? { key: t.key } : {}), ...(t.at && /^(33|45)$/.test(t.at.rpm) ? { at: { rpm: t.at.rpm, pitch: num(t.at.pitch) } } : {}), moods: ids(t.moods), ...(str(t.note, 2000) ? { note: str(t.note, 2000) } : {}), ...(from(t.src) ? { src: from(t.src) } : {}), ...(link(t.link) ? { link: link(t.link) } : t.off === true ? { off: true } : {}) })),
@@ -59,6 +59,7 @@ export async function merge(d, { bring = false, saved = false } = {}) {
   }
   ops.push(['kv', 'dels', { ...S.dels }]); await db.write(ops); await putRecords(recs, false); if (moved) await writePairs(false);
   if (d.split && !S.set.split) await setting({ split: d.split });
+  if (d.keys && S.set.keys === undefined) await setting({ keys: d.keys });
   if (d.corner && S.set.corner === undefined) await setting({ corner: d.corner });
   if (!S.set.started) { for (const m of S.moods.values()) await db.put('moods', m.id, m); await setting({ started: Date.now() }); }
   return { added, changed: recs.length };

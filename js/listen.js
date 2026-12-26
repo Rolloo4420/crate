@@ -51,9 +51,10 @@ export function tempo(x, rate) {
   return { bpm: Math.round(fine[0] * 10) / 10, sure: best.s };
 }
 
+const MINOR = { 1: 'C♯', 6: 'F♯', 8: 'G♯' }; // how these three are usually written
 export const NOTES = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
 const wheel = (note, minor) => { const maj = minor ? (note + 3) % 12 : note; return (maj * 7 + 7) % 12 + 1 + (minor ? 'A' : 'B'); };
-const NAMES = Object.fromEntries(NOTES.flatMap((n, i) => [[wheel(i, false), n + ' major'], [wheel(i, true), n + ' minor']]));
+const NAMES = Object.fromEntries(NOTES.flatMap((n, i) => [[wheel(i, false), n + ' major'], [wheel(i, true), (MINOR[i] || n) + ' minor']]));
 export const keyName = k => NAMES[k] || '';
 /* The key: which notes sound in five pitch ranges, compared with what is typical for each of the 24 keys (js/keys.js). */
 const EDGE = [50, 180, 400, 900, 2000, 4000], RANGES = 5, WAYS = 3;

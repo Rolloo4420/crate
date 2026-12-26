@@ -1,4 +1,5 @@
 /* Mix next: a panel that slides in from the right, only when asked for, with what mixes well after a track. */
+import { keyTag } from '../keyshow.js';
 import { $, esc, ic, sheetHead, openSheet, closeSheet, btn } from '../ui.js';
 import { S, M, setting } from '../store.js';
 import { small, fill } from '../covers.js';
@@ -24,7 +25,7 @@ function marks(from, x, use) {
   if (x.pair) out.push('<span class="pr">Pair</span>');
   if (use.mood) { const both = M(x.why.mood), m = both[0] || M(moodsOf(x.r, x.t))[0]; out.push(mark(m ? `<span class="cut">${esc(m.name)}</span>${both.length > 1 ? ` +${both.length - 1}` : ''}` : 'No sticker', both.length)); }
   if (use.bpm) { const d = p && Math.round((x.t.bpm * p.times - from.bpm) * 10) / 10; out.push(mark(p ? `${d > 0 ? '+' : ''}${d ? String(d).replace('-', '−') : 'Same'} BPM` : x.t?.bpm ? `${x.t.bpm} BPM` : 'No BPM', p && Math.abs(p.by) <= REACH)); }
-  if (use.key) out.push(mark(x.t?.key ? esc(x.t.key) : 'No key', x.why.key > 0));
+  if (use.key) out.push(mark(x.t?.key ? esc(keyTag(x.t.key)) : 'No key', x.why.key > 0));
   return `<span class="marks num" aria-hidden="true">${out.join('')}</span>`;
 }
 

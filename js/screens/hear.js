@@ -3,6 +3,7 @@ import { $, esc, ic, btn, sheetHead, openSheet, closeSheet, toast } from '../ui.
 import { S, saveRecord } from '../store.js';
 import { withValues } from '../tempo.js';
 import { analyse, keyName } from '../listen.js';
+import { keyTag } from '../keyshow.js';
 import { tv } from '../player.js';
 import { underVideo } from './mix.js';
 
@@ -58,20 +59,19 @@ export function hearSheet(id, tid, player, changed) {
   };
   const box = (v, l) => `<div class="card grow"><span class="fam num">${v || '–'}</span><span class="mut">${l}</span></div>`;
   const result = () => {
-    const n = track(); if (!n) return closeSheet(); const old = [n.bpm && `${n.bpm} BPM`, esc(n.key)].filter(Boolean).join(', '), both = got.bpm && got.key;
-    show('Is this right?', `<div class="row" style="gap:12px;align-items:stretch">${box(got.bpm, got.bpm ? 'BPM' : 'BPM not clear')}${box(got.key, got.key ? `Key, ${esc(keyName(got.key))}` : 'Key not clear')}</div>
-    ${got.key ? `<p class="mut sm">${got.keySure >= .7 ? 'Crate is fairly sure of the key.' : 'The key is a best guess.'} Next best: ${got.key2}.</p>` : ''}${old ? `<p class="mut sm" style="margin-top:-8px">Saved now: ${old}.</p>` : ''}`,
-      `${btn(both ? 'Save both' : 'Save', 'save')}<div class="row" style="gap:10px">${got.key ? btn(`Use ${got.key2}`, 'swap', 'ghost s') : ''}${both ? n.bpm && !n.key ? btn('Only the key', 'key', 'ghost s') : btn('Only the BPM', 'bpm', 'ghost s') : btn('Listen again', 'again', 'ghost s')}</div>`);
+    const n = track(); if (!n) return closeSheet(); const old = [n.bpm && `${n.bpm} BPM`, esc(keyTag(n.key))].filter(Boolean).join(', '), both = got.bpm && got.key;
+    show('Is this right?', `<div class="row" style="gap:12px;align-items:stretch">${box(got.bpm, got.bpm ? 'BPM' : 'BPM not clear')}${box(esc(keyTag(got.key)), got.key ? `Key, ${esc(keyName(got.key))}` : 'Key not clear')}</div>
+    ${got.key ? `<p class="mut sm">${got.keySure >= .7 ? 'Crate is fairly sure of the key.' : 'The key is a best guess.'} You can change it in Track info.</p>` : ''}${old ? `<p class="mut sm" style="margin-top:-8px">Saved now: ${old}.</p>` : ''}`,
+      `${btn(both ? 'Save both' : 'Save', 'save')}${both ? n.bpm && !n.key ? btn('Only the key', 'key', 'ghost s') : btn('Only the BPM', 'bpm', 'ghost s') : btn('Listen again', 'again', 'ghost s')}`);
   };
   const store = async only => {
     const r = S.records.get(id), v = {}; if (!r || !track()) return closeSheet(); if (got.bpm && only !== 'key') v.bpm = got.bpm; if (got.key && only !== 'bpm') v.key = got.key;
     const c = structuredClone(r), i = c.tracks.findIndex(y => y.id === tid); c.tracks[i] = withValues(c.tracks[i], v, 'mic'); await saveRecord(c); changed(); await closeSheet(); // the player's page is not drawn again, because that would stop the video
-    toast(`${t.pos || 'Track'} saved: ${[v.bpm && `${v.bpm} BPM`, v.key].filter(Boolean).join(', ')}`);
+    toast(`${t.pos || 'Track'} saved: ${[v.bpm && `${v.bpm} BPM`, keyTag(v.key)].filter(Boolean).join(', ')}`);
   };
   const hidden = () => { if (document.hidden && (on || stream)) oops('Listening stopped', 'Crate can only listen while it is open on the screen.'); };
   openSheet(`<div class="hears">${sheetHead('Listening')}<p class="mut cut" style="margin-top:-10px">${esc(`${t.pos} ${t.title}`.trim())}</p><div id="hb" class="hears"></div><div id="hf" class="col" style="gap:12px"></div></div>`, {
-    stop: () => { if (on && count >= LEAST * ctx.sampleRate) return finish(); closeSheet(); }, again: start, save: () => store(), bpm: () => store('bpm'), key: () => store('key'),
-    swap: () => { [got.key, got.key2] = [got.key2, got.key]; got.keySure = 0; result(); }
+    stop: () => { if (on && count >= LEAST * ctx.sampleRate) return finish(); closeSheet(); }, again: start, save: () => store(), bpm: () => store('bpm'), key: () => store('key')
   }, s => { s.setAttribute('aria-label', 'Hear the BPM and key'); done = underVideo(s, player); document.addEventListener('visibilitychange', hidden); }, () => { dead = true; off(); chunks = []; document.removeEventListener('visibilitychange', hidden); done?.(); });
   start();
 }

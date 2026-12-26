@@ -2,6 +2,7 @@ import { $, esc, ic, btn, head, seg, toast, plural } from '../ui.js';
 import { S, saveRecord, setting } from '../store.js';
 import { cover, stickers, fill } from '../covers.js';
 import { analyse, keyName } from '../listen.js';
+import { keyTag } from '../keyshow.js';
 import { withValues } from '../tempo.js';
 import { go, back } from '../app.js';
 
@@ -11,7 +12,7 @@ const signed = p => (p > 0 ? '+' : '') + p + '%';
 
 export function main({ id }) {
   const r = S.records.get(id); if (!r) return null; const done = r.tracks.filter(t => t.bpm && t.key).length, next = r.tracks.find(t => !t.bpm || !t.key);
-  const row = t => `<button type="button" class="track" style="width:100%;min-height:62px;text-align:left" data-go="/listen/${esc(id)}/${esc(t.id)}"><span class="p">${esc(t.pos)}</span><span class="col grow"><span class="b cut">${esc(t.title || 'Untitled')}</span><span class="mut sm">${t.key ? esc(keyName(t.key)) : 'Tap to listen'}</span></span><span class="b num" style="width:52px;text-align:right">${t.bpm || '<span class="mut">–</span>'}</span><span class="b num" style="width:42px;text-align:right">${esc(t.key) || '<span class="mut">–</span>'}</span></button>`;
+  const row = t => `<button type="button" class="track" style="width:100%;min-height:62px;text-align:left" data-go="/listen/${esc(id)}/${esc(t.id)}"><span class="p">${esc(t.pos)}</span><span class="col grow"><span class="b cut">${esc(t.title || 'Untitled')}</span><span class="mut sm">${t.key ? esc(keyName(t.key)) : 'Tap to listen'}</span></span><span class="b num" style="width:52px;text-align:right">${t.bpm || '<span class="mut">–</span>'}</span><span class="b num" style="width:42px;text-align:right">${esc(keyTag(t.key)) || '<span class="mut">–</span>'}</span></button>`;
   return {
     html: `<main class="page foot1">${head('BPM and key', true)}<div class="row" style="gap:16px"><div class="cw" style="width:92px">${cover(r)}${stickers(r.moods, 22, 3)}</div><div class="col grow"><span class="fam" style="font-size:20px">${esc(r.title || 'Untitled')}</span><span class="mut">${r.tracks.length ? `${done} of ${plural(r.tracks.length, 'track')} done` : ''}</span></div></div>
     ${r.tracks.length ? `<div><div class="row mut sm" style="justify-content:flex-end;gap:12px"><span style="width:52px;text-align:right">BPM</span><span style="width:42px;text-align:right">Key</span></div>${r.tracks.map(row).join('')}</div><div class="card row" style="flex-direction:row">${ic('mic', 26)}<span class="grow">Play the record next to your phone and Crate listens, one track at a time.</span></div>` : '<div class="empty"><h2>No tracks yet</h2><p class="mut">Add the tracks first, then come back.</p></div>'}</main>
@@ -70,11 +71,11 @@ export function listen({ id, tid }) {
     got = { ...a, first: a.bpm }; result();
   };
   const result = () => {
-    const other = got.key2, half = Math.round(got.first * 5) / 10, dbl = Math.round(got.first * 20) / 10, opt = got.bpm === got.first ? [['Half, ' + half, half], ['Double, ' + dbl, dbl]].filter(o => o[1] >= 40 && o[1] <= 300) : [['Back to ' + got.first, got.first]];
-    show(`<div class="row" style="gap:12px;align-items:stretch"><div class="card grow" style="gap:4px"><span class="fam num" style="font-size:52px;line-height:1">${got.bpm}</span><span class="mut">BPM</span></div><div class="card grow" style="gap:4px"><span class="fam num" style="font-size:52px;line-height:1">${got.key || '–'}</span><span class="mut">${got.key ? `Key, ${esc(keyName(got.key))}` : 'Key not clear'}</span></div></div>
+    const half = Math.round(got.first * 5) / 10, dbl = Math.round(got.first * 20) / 10, opt = got.bpm === got.first ? [['Half, ' + half, half], ['Double, ' + dbl, dbl]].filter(o => o[1] >= 40 && o[1] <= 300) : [['Back to ' + got.first, got.first]];
+    show(`<div class="row" style="gap:12px;align-items:stretch"><div class="card grow" style="gap:4px"><span class="fam num" style="font-size:52px;line-height:1">${got.bpm}</span><span class="mut">BPM</span></div><div class="card grow" style="gap:4px"><span class="fam num" style="font-size:52px;line-height:1">${esc(keyTag(got.key)) || '–'}</span><span class="mut">${got.key ? `Key, ${esc(keyName(got.key))}` : 'Key not clear'}</span></div></div>
     <div class="row">${ic('disc', 24)}<span>${speed()}</span></div>
     <div class="row" style="gap:12px">${opt.map(([l, v]) => btn(l, 'bpm', 'ghost', '', `data-v="${v}"`)).join('')}</div><p class="mut sm" style="margin-top:-6px">Use these if it counted the beat wrong.</p>
-    ${other ? `${btn(`Use ${other} instead, ${esc(keyName(other))}`, 'key', 'ghost')}` : ''}<p class="mut sm" ${other ? 'style="margin-top:-6px"' : ''}>${got.key ? 'The key is a best guess. Test it by ear before you trust it in a mix.' : 'Try a part with a melody or bass line to get the key.'}</p>`, (after ? btn(`Save, then ${esc(after.pos)}`, 'more', '', 'next') : btn('Save', 'save')) + `<div class="row" style="gap:10px">${after ? btn('Save and stop', 'save', 'ghost') : ''}${btn('Listen again', 'go', 'ghost')}</div>`);
+    <p class="mut sm">${got.key ? 'The key is a best guess. You can change it in the track\'s info.' : 'Try a part with a melody or bass line to get the key.'}</p>`, (after ? btn(`Save, then ${esc(after.pos)}`, 'more', '', 'next') : btn('Save', 'save')) + `<div class="row" style="gap:10px">${after ? btn('Save and stop', 'save', 'ghost') : ''}${btn('Listen again', 'go', 'ghost')}</div>`);
   };
   const store = async () => { const c = structuredClone(S.records.get(id)), i = c.tracks.findIndex(y => y.id === tid); c.tracks[i] = withValues(c.tracks[i], { bpm: got.bpm, ...(got.key ? { key: got.key } : {}) }, 'mic', { rpm: D.rpm, pitch: D.pitch }); await saveRecord(c); toast(`${t.pos} saved`); };
   const hidden = () => { if (document.hidden && on) { off(); oops('Listening stopped', 'Crate can only listen while it is open on the screen.'); } };
@@ -85,7 +86,7 @@ export function listen({ id, tid }) {
     acts: {
       go: start, set: () => { off(); setup(); }, stop: () => { if (on && count >= LEAST * ctx.sampleRate) return finish(); off(); chunks = []; setup(); },
       rpm: b => { D.rpm = b.dataset.v; document.querySelectorAll('.seg button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); },
-      bpm: b => { got.bpm = +b.dataset.v; result(); }, key: () => { [got.key, got.key2] = [got.key2, got.key]; result(); },
+      bpm: b => { got.bpm = +b.dataset.v; result(); },
       save: async () => { await store(); back('/analyse/' + id); },
       more: async () => { await store(); go(`/listen/${id}/${after.id}`, true); }
     }

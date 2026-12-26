@@ -11,6 +11,7 @@ import { stickers as onCover, cover, fill } from '../covers.js';
 import { go, back, render, fail } from '../app.js';
 import { pairSheet } from './pairs.js';
 import { keyName } from '../listen.js';
+import { keyTag, keyFull, byName } from '../keyshow.js';
 import { FROM, source, withValues, hunt } from '../tempo.js';
 import { tapSheet } from './tapping.js';
 
@@ -317,7 +318,7 @@ function trackInfo(t) {
   const cell = (label, value, sub, name) => `<button type="button" class="card" data-a="type" aria-label="${name}. Change it" style="flex:1;min-width:0;gap:2px;text-align:left;align-items:flex-start"><span class="mut sm">${label}</span><span class="fam num" style="font-size:30px;line-height:1.15">${value || '–'}</span><span class="mut xs">${sub}</span></button>`;
   const heard = t.at && (source(t, 'bpm') === 'mic' || source(t, 'key') === 'mic') ? `<p class="mut sm" style="margin-top:-8px">Heard at ${esc(t.at.rpm)}, pitch ${t.at.pitch > 0 ? '+' : ''}${t.at.pitch}%.</p>` : '';
   return `<div class="row" style="gap:10px;flex-wrap:wrap"><span class="mut">Mood</span>${t.moods.length ? M(t.moods).map(m => `<span class="row" style="gap:6px">${dot(m, 16)}<span class="b">${esc(m.name)}</span></span>`).join('') : '<span>None yet, pick a sticker below</span>'}</div>
-    <div class="row" style="gap:12px;align-items:stretch">${cell('BPM', t.bpm, t.bpm ? sayFrom(source(t, 'bpm')) : 'Not known yet', `BPM ${t.bpm || 'not known'}`)}${cell('Key', esc(t.key || ''), t.key ? `${esc(keyName(t.key))}<br>${sayFrom(source(t, 'key'))}` : 'Not known yet', `Key ${t.key ? esc(t.key) : 'not known'}`)}</div>${heard}
+    <div class="row" style="gap:12px;align-items:stretch">${cell('BPM', t.bpm, t.bpm ? sayFrom(source(t, 'bpm')) : 'Not known yet', `BPM ${t.bpm || 'not known'}`)}${cell('Key', esc(keyTag(t.key)), t.key ? `${esc(keyName(t.key))}<br>${sayFrom(source(t, 'key'))}` : 'Not known yet', `Key ${t.key ? esc(keyFull(t.key)) : 'not known'}`)}</div>${heard}
     <div class="row" style="gap:10px">${btn('Rescan', 're', 'ghost s', 'search')}${btn('Tap the beat', 'tap', 'ghost s', 'tap')}</div>${S.records.has(D.rec.id) ? btn(n ? `Mixes well with ${n}` : 'Add a track that mixes well', 'mix', 'ghost', 'pair', `data-v="${esc(t.id)}"`) : ''}`;
 }
 /* Notes, BPM and key are kept at once. On a saved record that must not also save stickers still being tried out. */
@@ -333,8 +334,8 @@ async function saveNote(r, isNew) {
 }
 const setValues = async (r, t, v, from, isNew) => { await keepTrack(r, withValues(t, v, from), isNew); await closeSheet(); const y = view().scrollTop; await render(); view().scrollTop = y; toast(`${t.pos || 'Track'} updated`); };
 function typeValues(r, t, isNew) {
-  const keys = Array.from({ length: 24 }, (_, i) => (i >> 1) + 1 + 'AB'[i % 2]);
-  openSheet(`${sheetHead('BPM and key')}${field('BPM', 'tb', t.bpm || '', 'inputmode="decimal"')}<div class="field"><label for="tk">Key</label><select class="in" id="tk"><option value="">Not known</option>${keys.map(k => `<option value="${k}" ${k === t.key ? 'selected' : ''}>${k}, ${esc(keyName(k))}</option>`).join('')}</select></div>${btn('Save', 'ok')}`, {
+  const keys = Array.from({ length: 24 }, (_, i) => (i >> 1) + 1 + 'AB'[i % 2]); if (byName()) keys.sort((a, b) => keyName(a).localeCompare(keyName(b)));
+  openSheet(`${sheetHead('BPM and key')}${field('BPM', 'tb', t.bpm || '', 'inputmode="decimal"')}<div class="field"><label for="tk">Key</label><select class="in" id="tk"><option value="">Not known</option>${keys.map(k => `<option value="${k}" ${k === t.key ? 'selected' : ''}>${esc(keyFull(k))}</option>`).join('')}</select></div>${btn('Save', 'ok')}`, {
     ok: async () => { const raw = $('#tb').value.trim(), bpm = cleanBpm(raw), key = $('#tk').value, v = {}; if (raw && !bpm) return toast('BPM should be a number from 40 to 300.'); if (bpm !== (t.bpm || null)) v.bpm = bpm; if (key !== (t.key || '')) v.key = key; if (!Object.keys(v).length) return closeSheet(); await setValues(r, t, v, 'typed', isNew); }
   });
 }
@@ -349,7 +350,7 @@ function rescanTrack(r, t, isNew) {
   });
   hunt(r.artist, t.title).then(x => {
     const el = $('#rs'); if (!el) return; hits = x.hits; const where = [x.rb && 'your rekordbox', x.web && 'GetSongBPM'].filter(Boolean).join(' and ');
-    el.innerHTML = hits.map((h, i) => li('check', [h.bpm && esc(h.bpm) + ' BPM', h.key && `${esc(h.key)}, ${esc(keyName(h.key))}`].filter(Boolean).join(' · '), `${sayFrom(h.from)}: ${esc(h.artist)}, ${esc(h.title)}`, `data-a="use" data-v="${i}"`, '<span class="b" style="color:var(--o)">Use</span>')).join('')
+    el.innerHTML = hits.map((h, i) => li('check', [h.bpm && esc(h.bpm) + ' BPM', h.key && esc(keyFull(h.key))].filter(Boolean).join(' · '), `${sayFrom(h.from)}: ${esc(h.artist)}, ${esc(h.title)}`, `data-a="use" data-v="${i}"`, '<span class="b" style="color:var(--o)">Use</span>')).join('')
       + (hits.some(h => h.from === 'web') ? '<p class="mut xs">BPM and key data from <a href="https://getsongbpm.com" target="_blank" rel="noopener" style="color:inherit">GetSongBPM</a></p>' : '')
       + (!hits.length && where && !x.error ? `<p>This track is not in ${where}. Listening is the surest way for vinyl.</p>` : '') + (x.error ? `<p class="warn">${esc(x.error)}</p>` : '')
       + (!x.web ? li('search', 'Look it up online', 'Connect GetSongBPM, free', 'data-a="setup"') : '');

@@ -1,4 +1,5 @@
 /* Mixes well with: pairs the DJ found by ear, shown on both records. */
+import { keyTag } from '../keyshow.js';
 import { $, esc, ic, ib, btn, head, fmt, openSheet, closeSheet, sheetHead, sheetState, toast, here, view } from '../ui.js';
 import { S, list, matchesOf, addPair, dropPair, search } from '../store.js';
 import { small, dots, fill } from '../covers.js';
@@ -8,7 +9,7 @@ import { go, back, render } from '../app.js';
 let recent = []; export const opened = id => { recent = [id, ...recent.filter(x => x !== id)].slice(0, 12); };
 const nameOf = (r, t) => t ? t.title || `${t.pos} on ${r.title}` : r.title || 'Untitled';
 export const pill = (r, t) => { const n = matchesOf(r.id, t.id).length; return n ? `<button type="button" class="pill num" data-a="mix" data-v="${esc(t.id)}" aria-label="Mixes well with ${n}. See the list">${ic('pair', 17)}${n}</button>` : ''; };
-const facts = t => t && (t.bpm || t.key) ? `<span class="num" style="text-align:right">${t.bpm || ''}${t.key ? `<span class="mut sm" style="display:block">${esc(t.key)}</span>` : ''}</span>` : '';
+const facts = t => t && (t.bpm || t.key) ? `<span class="num" style="text-align:right">${t.bpm || ''}${t.key ? `<span class="mut sm" style="display:block">${esc(keyTag(t.key))}</span>` : ''}</span>` : '';
 
 /* redraw is for the player, where drawing the whole page again would stop the video. */
 export function pairSheet(rid, tid = null, redraw = null) {
