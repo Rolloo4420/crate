@@ -68,8 +68,8 @@ function play(){
   var skip=document.createElement('button');skip.type='button';skip.textContent='Skip';skip.setAttribute('aria-label','Skip the intro');
   skip.style.cssText='position:absolute;right:28px;width:216px;height:132px;padding:20px;margin:0;border:0;background:none;color:'+INK+';font:600 46px/92px '+IN+';cursor:pointer;-webkit-appearance:none;appearance:none';skip.innerHTML='<span style="display:block;width:176px;text-align:center;border-radius:46px;background:rgba(20,18,20,.72)">Skip</span>';r.appendChild(skip);
   D(function(t){bar.forEach(function(e,i){tr(e,'scaleX('+cl((t-(i?T0+i*ST:0))/(i?ST:T0+ST))+')')});if(!over)op(skip,1-soft(t,TE+.1,.3))});
-  var probe=el(box,'left:0;top:0;width:0;height:env(safe-area-inset-top,0px)');
-  function size(){var W=box.clientWidth,H=box.clientHeight;if(!W||!H)return;var k=Math.min(W/1080,H/1920),v=H/k,hz=v*.568,s=probe.offsetHeight/k,y=Math.max(64,s+24);tr(r,'scale('+k+')');top.style.height=2000+hz+'px';cr.style.top=hz+'px';bars.style.top=y+'px';skip.style.top=y+20+'px';boxes.forEach(function(b){b.style.top=((y+146+hz-160)/2-320-hz)+'px'})}
+  var n=0,inset=0,probe=el(box,'left:0;top:0;width:0;height:env(safe-area-inset-top,0px)');
+  function size(){var W=box.clientWidth,H=box.clientHeight;if(!W||!H)return;var k=Math.min(W/1080,H/1920),v=H/k,hz=v*.568,s=(inset=probe.offsetHeight)/k,y=Math.max(64,s+24);tr(r,'scale('+k+')');top.style.height=2000+hz+'px';cr.style.top=hz+'px';bars.style.top=y+'px';skip.style.top=y+20+'px';boxes.forEach(function(b){b.style.top=((y+146+hz-160)/2-320-hz)+'px'})}
   var hint=tx(c,540,390,1080,60,'Touch to begin','font-weight:600');
   var t=0,m=0,last=0,over=false,wait=false,ac=null,buf=null,src=null,gain=null,before=document.activeElement;
   /* An iPhone allows sound only after a touch: it waits up to 4 seconds for one, then plays silently, and a later touch brings the sound in at the right point. */
@@ -89,8 +89,10 @@ function play(){
   /* people who asked their phone for less movement get each page as a still */
   function draw(){var x=t;if(calm&&!wait)x=t<T0?1.2:t<TE?T0+Math.floor((t-T0)/ST)*ST+1.85:TE+1.4;for(var i=0;i<draws.length;i++)draws[i](x,calm?0:m);op(hint,wait?soft(m,.35,.6)*(.8+.2*Math.cos(m*2.4)):0)}
   /* steps of at most 50 ms, so a busy moment while the app starts pauses the film instead of making it jump */
-  function frame(now){if(over)return;var d=last?Math.min(50,Math.max(0,now-last))/1000:0;last=now;m+=d;if(wait){if(m>4)wait=false}else{t+=d*SP;if(src&&ac&&ac.state==='running'){var s=ac.currentTime-src.t0;if(s>t&&s<t+.5)t=s}}if(t>=20-.32*SP)return end();draw();requestAnimationFrame(frame)}
-  skip.addEventListener('click',function(e){e.stopPropagation();end(true)});box.addEventListener('click',function(e){e.stopPropagation();touch(e)});box.addEventListener('touchend',touch);
+  /* an iPhone can tell the height of its status bar late: Skip must not stay underneath it, where touches never arrive */
+  function frame(now){if(over)return;if(++n%10===0&&probe.offsetHeight!==inset)size();var d=last?Math.min(50,Math.max(0,now-last))/1000:0;last=now;m+=d;if(wait){if(m>4)wait=false}else{t+=d*SP;if(src&&ac&&ac.state==='running'){var s=ac.currentTime-src.t0;if(s>t&&s<t+.5)t=s}}if(t>=20-.32*SP)return end();draw();requestAnimationFrame(frame)}
+  /* Skip answers the moment a finger lands: waiting for the lift lost the tap when the finger slid a little. The lift is kept from the page below. */
+  skip.addEventListener('touchstart',function(e){e.stopPropagation();if(e.cancelable)e.preventDefault();end(true)},{passive:false});skip.addEventListener('click',function(e){e.stopPropagation();end(true)});box.addEventListener('click',function(e){e.stopPropagation();touch(e)});box.addEventListener('touchend',touch);
   box.addEventListener('touchmove',function(e){if(e.cancelable)e.preventDefault()},{passive:false});document.addEventListener('keydown',keys,true);
   document.documentElement.appendChild(box);size();addEventListener('resize',size);box.focus({preventScroll:true});if(sound())wait=ac.state!=='running';
   fetch('intro-full.mp3').then(function(x){if(!x.ok)throw 0;return x.arrayBuffer()}).then(function(b){return new Promise(function(y,n){var X=window.OfflineAudioContext||window.webkitOfflineAudioContext;new X(2,44100,44100).decodeAudioData(b,y,n)})}).then(function(b){buf=b;go()}).catch(function(){});
