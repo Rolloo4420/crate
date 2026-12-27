@@ -28,6 +28,17 @@ export function total(lines) {
   return { text: !s ? 'No lengths yet' : gaps ? `At least ${spell(Math.floor(s / 60))}` : spell(Math.max(1, Math.round(s / 60))), gaps };
 }
 
+/* "6:12", "612" or just "6" for six minutes. Nothing for an empty box, null for something that is no length. */
+export function readLength(x) {
+  const s = String(x || '').trim().replace(/[.,\s]+/g, ':'); if (!s) return 0;
+  const m = /^(\d{1,2}):(\d{2})$/.exec(s) || /^(\d{1,2})(\d{2})$/.exec(s) || /^(\d{1,2})$/.exec(s), n = m ? +m[1] * 60 + +(m[2] || 0) : 0; return n >= 10 && +(m[2] || 0) < 60 && n <= 3600 ? n : null;
+}
+export const showLength = s => s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '';
+/* A typed length stays, also when the record is looked up again. An empty box gives the track back what Crate finds by itself. */
+export async function typeLength(id, tid, s) {
+  const c = structuredClone(S.records.get(id)), t = c.tracks.find(x => x.id === tid); if (s) { t.len = s; t.typed = 1; } else { delete t.len; delete t.typed; delete c.asked; } await saveRecord(c);
+}
+
 /* The player knows how long its video is. Kept for a track whose length nobody else gave. */
 export async function heardLength(id, tid, video, s) {
   const r = S.records.get(id), t = r?.tracks.find(x => x.id === tid); if (!t || !sane(s) || lengthOf(r, t) || linkOf(r, t)?.id !== video) return;

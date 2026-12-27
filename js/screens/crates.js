@@ -5,7 +5,7 @@ import { cover, small, dots, fill, grid } from '../covers.js';
 import { go, back, render, fail } from '../app.js';
 import { dragSort } from '../dragsort.js';
 import { underVideo } from './mix.js';
-import { lineLength, total, findLengths } from '../length.js';
+import { lineLength, lengthOf, showLength, readLength, typeLength, total, findLengths } from '../length.js';
 import { fresh, tidy, moodChips, toggleMood, filterSheet, isOn } from './shelf.js';
 
 const recsOf = c => crateRecords(c).map(x => x.r), when = c => c.date ? dayName(c.date) : 'No date yet';
@@ -176,8 +176,8 @@ export function order({ id }) {
       in: b => { O.push(entry(b.dataset.v, b.dataset.t)); save(); paint(); },
       it: b => {
         const k = +b.dataset.v, { r, t } = info(O[k]);
-        openSheet(`${sheetHead(esc(t?.title || r.title))}<div class="lab">Which track?</div><div class="wrap">${[{ id: '', pos: '', title: 'Whole record' }, ...r.tracks].map(x => `<button type="button" class="chip ${(x.id ? O[k].tid === x.id : !O[k].tid && !info(O[k]).ask) ? 'on' : ''}" data-a="t" data-v="${esc(x.id)}"><span>${esc(`${x.pos} ${x.title}`.trim())}</span></button>`).join('')}</div><div class="row" style="gap:10px">${btn('Open record', 'open', 'ghost')}${btn('Take out of order', 'x', 'ghost')}</div>`, {
-          t: async y => { O[k] = y.dataset.v ? { rid: r.id, tid: y.dataset.v } : { rid: r.id, tid: null, whole: true }; save(); await closeSheet(); paint(); }, x: async () => { O.splice(k, 1); save(); await closeSheet(); paint(); }, open: async () => { await closeSheet(); go('/record/' + r.id); }
+        openSheet(`${sheetHead(esc(t?.title || r.title))}<div class="lab">Which track?</div><div class="wrap">${[{ id: '', pos: '', title: 'Whole record' }, ...r.tracks].map(x => `<button type="button" class="chip ${(x.id ? O[k].tid === x.id : !O[k].tid && !info(O[k]).ask) ? 'on' : ''}" data-a="t" data-v="${esc(x.id)}"><span>${esc(`${x.pos} ${x.title}`.trim())}</span></button>`).join('')}</div>${t ? `<div class="row lenbox">${field('Length, like 6:12', 'tl', showLength(lengthOf(r, t)), 'inputmode="numeric" maxlength="5" placeholder="6:12" enterkeyhint="done"')}${btn('Save', 'len')}</div>` : ''}<div class="row" style="gap:10px">${btn('Open record', 'open', 'ghost')}${btn('Take out of order', 'x', 'ghost')}</div>`, {
+          t: async y => { O[k] = y.dataset.v ? { rid: r.id, tid: y.dataset.v } : { rid: r.id, tid: null, whole: true }; save(); await closeSheet(); paint(); }, len: async () => { const s = readLength($('#tl').value); if (s === null) { $('#tl').focus(); return toast('Type the length as minutes and seconds, like 6:12.'); } await typeLength(r.id, t.id, s); await closeSheet(); paint(); }, x: async () => { O.splice(k, 1); save(); await closeSheet(); paint(); }, open: async () => { await closeSheet(); go('/record/' + r.id); }
         });
       }
     }

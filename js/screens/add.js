@@ -187,7 +187,7 @@ export function rescan({ id }) {
 /* Found tracks take the place of what was typed, but keep each track's own BPM, key, stickers and link. */
 function mergeTracks(old, found) {
   const left = [...old], take = f => { const i = left.findIndex(f); return i < 0 ? null : left.splice(i, 1)[0]; }, got = found.map(t => [t, take(o => o.title.trim() && norm(o.title).trim() === norm(t.title).trim())]);
-  const out = got.map(([t, o]) => { o = o || take(x => x.pos && x.pos.toUpperCase() === t.pos.toUpperCase()); return { ...(o || newTrack(t.pos)), pos: t.pos, title: t.title, ...(t.len ? { len: t.len } : {}) }; });
+  const out = got.map(([t, o]) => { o = o || take(x => x.pos && x.pos.toUpperCase() === t.pos.toUpperCase()); return { ...(o || newTrack(t.pos)), pos: t.pos, title: t.title, ...(t.len && !o?.typed ? { len: t.len } : {}) }; });
   return [...out, ...left.filter(o => o.title.trim() || o.bpm || o.key || o.link || o.note || o.moods.length)];
 }
 let findFor = null;
