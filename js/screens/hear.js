@@ -1,5 +1,5 @@
 /* The microphone button on the player: Crate listens to the track that is playing here, works out BPM and key, and asks before it saves. */
-import { $, esc, ic, btn, sheetHead, openSheet, closeSheet, toast } from '../ui.js';
+import { $, esc, ic, btn, stopBtn, enough, sheetHead, openSheet, closeSheet, toast } from '../ui.js';
 import { S, saveRecord, setting } from '../store.js';
 import { withValues } from '../tempo.js';
 import { analyse, keyName } from '../listen.js';
@@ -40,7 +40,7 @@ export function hearSheet(id, tid, player, changed) {
     /* the phone only starts sound work straight from a tap, so this comes before the permission question */
     try { ctx = ready?.ctx || new (window.AudioContext || window.webkitAudioContext)(); ready = null; ctx.resume().catch(() => { }); } catch { return oops('This phone cannot listen', 'Its browser has no way to analyse sound. You can still tap or type the BPM.'); }
     const mine = ctx; if (silent()) player.resume();
-    show('Listening', `<div class="art" id="ha" aria-hidden="true"></div><p class="center" id="hs" role="status">Tap Allow if your phone asks for the microphone.</p><div class="wave" id="hw" aria-hidden="true"></div><p class="mut center sm tip">${video ? 'Volume up, headphones off. It plays quieter for now.' : 'Start the track, turn the volume up and take off headphones.'}</p>`, btn('Stop', 'stop', 'ghost')); if (dead) return; const level = wave($('#hw'), 6, 3); art = stage($('#ha'), drawing(S.set.drawing));
+    show('Listening', `<div class="art" id="ha" aria-hidden="true"></div><p class="center" id="hs" role="status">Tap Allow if your phone asks for the microphone.</p><div class="wave" id="hw" aria-hidden="true"></div><p class="mut center sm tip">${video ? 'Volume up, headphones off. It plays quieter for now.' : 'Start the track, turn the volume up and take off headphones.'}</p>`, stopBtn()); if (dead) return; const level = wave($('#hw'), 6, 3); art = stage($('#ha'), drawing(S.set.drawing));
     try {
       const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
       if (dead || ctx !== mine) { s.getTracks().forEach(x => x.stop()); return; } stream = s;
@@ -52,11 +52,11 @@ export function hearSheet(id, tid, player, changed) {
       n.port.onmessage = e => {
         if (!on || ctx !== mine) return; const say = x => { if (x !== said) { said = x; const w = $('#hs'); if (w) w.textContent = x; } };
         /* some phones pause the video when the microphone starts: set it going again once, then leave it to the person */
-        if (silent()) { if (!nudged && Date.now() - began < 3000 && tv.state === 2) { nudged = true; player.resume(); } /* a gap would put the beat out of step: use what there is, or begin again */ if (count >= LEAST * ctx.sampleRate) return finish(); chunks = []; count = 0; art.again(); return say('Waiting for the video to play'); }
+        if (silent()) { if (!nudged && Date.now() - began < 3000 && tv.state === 2) { nudged = true; player.resume(); } /* a gap would put the beat out of step: use what there is, or begin again */ if (count >= LEAST * ctx.sampleRate) return finish(); chunks = []; count = 0; art.again(); enough($('#hf'), false); return say('Waiting for the video to play'); }
         chunks.push(e.data); count += e.data.length; let p = 0; for (const v of e.data) p += v * v; p = Math.sqrt(p / e.data.length);
         level(p); art.heard(p, count / (LISTEN * ctx.sampleRate));
         const left = Math.max(0, Math.ceil(LISTEN - count / ctx.sampleRate)); say(left ? `${left} seconds left` : 'Working it out…');
-        const st = $('#hf [data-a=stop] span'), w = LISTEN - left >= LEAST ? 'Use what it has heard' : 'Stop'; if (st && st.textContent !== w) st.textContent = w;
+        enough($('#hf'), count >= LEAST * ctx.sampleRate);
         if (count >= LISTEN * ctx.sampleRate) finish();
       };
     } catch (e) {

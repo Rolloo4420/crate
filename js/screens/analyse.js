@@ -1,4 +1,4 @@
-import { $, esc, ic, btn, head, seg, toast, plural } from '../ui.js';
+import { stopBtn, enough, $, esc, ic, btn, head, seg, toast, plural } from '../ui.js';
 import { S, saveRecord, setting } from '../store.js';
 import { cover, stickers, fill } from '../covers.js';
 import { analyse, keyName } from '../listen.js';
@@ -45,7 +45,7 @@ export function listen({ id, tid }) {
     /* the phone only starts sound work straight from a tap, so this comes before the permission question */
     try { ctx = new (window.AudioContext || window.webkitAudioContext)(); ctx.resume(); } catch { return oops('This phone cannot listen', 'Its browser has no way to analyse sound. You can still type the BPM.'); }
     const mine = ctx; $('h1').textContent = name.replace(/&amp;/g, '&'); $('h1').innerHTML = name;
-    show(`<div class="wave" id="wv" aria-hidden="true"></div><p class="center lg" id="ls" role="status">Tap Allow if your phone asks for the microphone.</p>`, btn('Stop', 'stop', 'ghost')); const level = wave($('#wv'));
+    show(`<div class="wave" id="wv" aria-hidden="true"></div><p class="center lg" id="ls" role="status">Tap Allow if your phone asks for the microphone.</p>`, stopBtn()); const level = wave($('#wv'));
     try {
       const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
       if (dead || ctx !== mine) { s.getTracks().forEach(x => x.stop()); return; } stream = s;
@@ -56,7 +56,7 @@ export function listen({ id, tid }) {
       n.port.onmessage = e => {
         if (!on || ctx !== mine) return; chunks.push(e.data); count += e.data.length; let p = 0; for (const v of e.data) p += v * v; p = Math.sqrt(p / e.data.length);
         level(p);
-        const left = Math.ceil(LISTEN - count / ctx.sampleRate); if (left !== said && left >= 0) { said = left; const w = $('#ls'); if (w) w.textContent = left > 0 ? `Listening, ${left} seconds left` : 'Working it out...'; const st = $('[data-a=stop] span'); if (st) st.textContent = LISTEN - left >= LEAST ? 'Use what it has heard' : 'Stop'; }
+        const left = Math.ceil(LISTEN - count / ctx.sampleRate); if (left !== said && left >= 0) { said = left; const w = $('#ls'); if (w) w.textContent = left > 0 ? `Listening, ${left} seconds left` : 'Working it out...'; enough($('#ft'), count >= LEAST * ctx.sampleRate); }
         if (count >= LISTEN * ctx.sampleRate) finish();
       };
     } catch (e) {

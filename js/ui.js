@@ -39,6 +39,13 @@ export function dot(m, s = 16) {
 export const vinyl = `<svg class="vinyl" aria-hidden="true" viewBox="0 0 210 210"><circle cx="105" cy="105" r="104" fill="#0a090a"/><g fill="none" stroke="#2f2a2d" stroke-width="1.500"><circle cx="105" cy="105" r="90"/><circle cx="105" cy="105" r="76"/><circle cx="105" cy="105" r="62"/></g><circle cx="105" cy="105" r="34" fill="#f3d9a4"/><circle cx="105" cy="105" r="4" fill="#0a090a"/></svg>`;
 export const logo = (s, r) => `<img src="icons/crate-logo.svg" width="${s}" height="${s}" alt="" style="border-radius:${r}px">`;
 
+/* Stop, on both pages that listen. Before enough was heard it is grey and only closes; after that it is orange and uses what was heard.
+   Measured on 370 tracks: 60 seconds instead of 20 finds a few more keys and BPMs, so the line under it promises only a little. */
+export const stopBtn = () => btn('Stop', 'stop', 'ghost') + '<p class="mut sm center longer">Listening longer is a little more accurate.</p>';
+export function enough(foot, yes) {
+  const b = foot?.querySelector('[data-a=stop]'); if (!b || b.classList.contains('ghost') === !yes) return;
+  b.classList.toggle('ghost', !yes); yes ? b.setAttribute('aria-label', 'Stop, and use what it has heard') : b.removeAttribute('aria-label'); b.nextElementSibling.classList.toggle('on', yes);
+}
 export const btn = (label, a, cls = '', icon = '', attrs = '') => `<button type="button" class="btn ${cls}" data-a="${a}" ${attrs}>${icon ? ic(icon, 20) : ''}<span>${label}</span></button>`;
 export const goBtn = (label, to, cls = '', icon = '') => `<button type="button" class="btn ${cls}" data-go="${to}">${icon ? ic(icon, 20) : ''}<span>${label}</span></button>`;
 export const ib = (icon, label, attrs, cls = '') => `<button type="button" class="ib ${cls}" aria-label="${esc(label)}" ${attrs}>${ic(icon)}</button>`;
