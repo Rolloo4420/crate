@@ -40,7 +40,7 @@ export function hearSheet(id, tid, player, changed) {
     /* the phone only starts sound work straight from a tap, so this comes before the permission question */
     try { ctx = ready?.ctx || new (window.AudioContext || window.webkitAudioContext)(); ready = null; ctx.resume().catch(() => { }); } catch { return oops('This phone cannot listen', 'Its browser has no way to analyse sound. You can still tap or type the BPM.'); }
     const mine = ctx; if (silent()) player.resume();
-    show('Listening', `<div class="art" id="ha" aria-hidden="true"></div><p class="center" id="hs" role="status">Tap Allow if your phone asks for the microphone.</p><div class="wave" id="hw" aria-hidden="true"></div><p class="mut center sm tip">${video ? 'Volume up, headphones off. It plays quieter for now.' : 'Start the track, turn the volume up and take off headphones.'}</p>`, stopBtn()); if (dead) return; const level = wave($('#hw'), 6, 3); art = stage($('#ha'), drawing(S.set.drawing));
+    show('Listening', `<div class="art" id="ha" aria-hidden="true"></div><p class="center" id="hs" role="status">Tap Allow if your phone asks for the microphone.</p><div class="wave" id="hw" aria-hidden="true"></div><p class="mut center sm tip">${video ? 'Volume up, headphones off. It plays quieter for now.' : 'Start the track, turn the volume up and take off headphones.'}</p>`, stopBtn('minute')); if (dead) return; const level = wave($('#hw'), 6, 3); art = stage($('#ha'), drawing(S.set.drawing));
     try {
       const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
       if (dead || ctx !== mine) { s.getTracks().forEach(x => x.stop()); return; } stream = s;
