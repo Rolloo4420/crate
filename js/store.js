@@ -48,10 +48,13 @@ export const sideOf = pos => (/^([a-z]{1,2})(?:\d{0,2}[a-z]?)$/i.exec(String(pos
 export function sides(rec) { const m = new Map(); for (const t of rec.tracks) { const k = sideOf(t.pos); m.has(k) || m.set(k, []); m.get(k).push(t); } return [...m]; }
 export const bpmOf = r => r.tracks.find(t => t.bpm)?.bpm || null;
 export const cleanBpm = v => { const x = parseFloat(String(v).replace(',', '.')); return x >= 40 && x <= 300 ? Math.round(x * 10) / 10 : null; };
-/* The moods most of a record's tracks have, the most used first; the ones put on the record itself when no track has any. */
+/* The moods that dominate a record: the one most of its tracks have, and others only when they are on two or more tracks and on at least
+   half of those with stickers. When no track has a sticker, the ones put on the record itself. */
 export function mainMoods(r, max = 3) {
-  const n = new Map(); for (const t of r.tracks) for (const m of new Set(t.moods)) if (S.moods.has(m)) n.set(m, (n.get(m) || 0) + 1);
-  return n.size ? M([...n.keys()]).sort((a, b) => n.get(b.id) - n.get(a.id)).slice(0, max) : M(r.moods).slice(0, max);
+  const n = new Map(); let worn = 0;
+  for (const t of r.tracks) { const on = new Set(t.moods.filter(m => S.moods.has(m))); if (on.size) worn++; for (const m of on) n.set(m, (n.get(m) || 0) + 1); }
+  if (!worn) return M(r.moods).slice(0, max);
+  return M([...n.keys()]).sort((a, b) => n.get(b.id) - n.get(a.id)).filter((m, i) => !i || n.get(m.id) >= Math.max(2, worn / 2)).slice(0, max);
 }
 export const allMoods = r => new Set([...r.moods, ...r.tracks.flatMap(t => t.moods)]);
 

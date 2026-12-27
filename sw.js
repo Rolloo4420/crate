@@ -1,5 +1,5 @@
 /* Keeps the app itself on the phone so it opens without internet. Your records are not kept here. */
-const V = 'crate-3.1.0';
+const V = 'crate-3.2.0';
 const FILES = ['./', 'index.html', 'style.css', 'intro-full.js', 'intro-full.mp3', 'manifest.webmanifest', 'vendor/zxing.js', ...['app', 'ui', 'icons', 'config', 'db', 'store', 'photo', 'covers', 'dragsort', 'wheel', 'viewer', 'wave', 'draw', 'scan', 'lookup', 'paste', 'collection', 'label', 'reader-worker', 'screenfit', 'listen', 'keys', 'keyshow', 'tempo', 'tap', 'mix', 'mic-worklet', 'pile', 'updates', 'screens/stick', 'player', 'zip', 'backup', 'drive', 'samples', 'screens/shelf', 'screens/add', 'screens/moods', 'screens/record', 'screens/crates', 'screens/safe', 'screens/analyse', 'screens/collection', 'screens/pairs', 'screens/tapping', 'screens/hear', 'screens/mix', 'screens/where'].map(f => `js/${f}.js`), ...['inter-latin', 'inter-latin-ext', 'familjen-grotesk-latin', 'familjen-grotesk-latin-ext'].map(f => `fonts/${f}-wght-normal.woff2`), 'icons/crate-logo.svg', 'icons/crate-icon-180.png', 'icons/crate-icon-192.png', 'icons/crate-icon-512.png'];
 /* One file at a time counts: what arrived stays, so a download that was cut off goes on where it stopped. The version in the address keeps older copies on the way out. */
 async function keep(c, f) {
