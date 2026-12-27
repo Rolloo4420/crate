@@ -4,16 +4,33 @@ const SLOTS = 480, INK = '#f5f1e8', DIM = '#4b4a50', O = '#ff6a32', PAPER = '#1f
 const at = (L, i) => L[Math.max(0, Math.min(SLOTS - 1, i | 0))];
 const box = (g, x, y, w, h, r) => { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); g.fill(); };
 
-/* An acid house smiley that fills up like a glass; the surface moves with the sound. */
+/* An angry acid smiley that is not there at first: small squares rain down and stack up, and the face shows where they landed. */
+const FALL = 1.4 / 60, SIDE = 34, noise = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+const SQUARES = []; // lowest rows first, a little out of order; at = the moment a square lands, from 0 to 1
+for (let y = 0; y < SIDE; y++) for (let x = 0; x < SIDE; x++) { const u = (x + .5) / SIDE * 2 - 1, v = (y + .5) / SIDE * 2 - 1; if (u * u + v * v < 1.08) SQUARES.push({ x, y, k: SIDE - 1 - y + noise(x * 31 + y * 7) * 4 + Math.abs(u) * 1.8 }); }
+SQUARES.sort((a, b) => a.k - b.k).forEach((q, i) => { q.at = FALL + (1 - FALL) * (i + 1) / SQUARES.length; });
+let under; // the finished face, of which only the filled part is copied
+function angry(o, c, R) {
+  o.fillStyle = '#3a393f'; o.beginPath(); o.arc(c, c, R, 0, TAU); o.fill(); o.fillStyle = o.strokeStyle = O; o.lineCap = 'round';
+  for (const k of [-1, 1]) {
+    o.beginPath(); o.ellipse(c + k * R * .25, c - .215 * R, R * .1, R * .205, 0, 0, TAU); o.fill(); // eye, brow, and the end of the grin
+    o.lineWidth = R * .062; o.beginPath(); o.moveTo(c + k * R * .14, c - R * .375); o.lineTo(c + k * R * .45, c - R * .49); o.stroke();
+    const x = c + k * Math.cos(.285) * R * .625, y = c + Math.sin(.285) * R * .625; o.lineWidth = R * .075; o.beginPath(); o.moveTo(x - k * R * .085, y - R * .045); o.lineTo(x + k * R * .085, y + R * .02); o.stroke();
+  }
+  o.lineWidth = R * .088; o.beginPath(); o.arc(c, c, R * .625, .285, Math.PI - .285); o.stroke();
+}
 function smiley(g, s, f, L, t) {
-  const c = s / 2, R = s * .45, now = at(L, f * SLOTS), y = c + R - 2 * R * f, Y = '#ffd23f';
-  const face = dark => { g.fillStyle = g.strokeStyle = dark; for (const x of [-.32, .32]) { g.beginPath(); g.ellipse(c + x * R, c - .3 * R, R * .1, R * .23, 0, 0, TAU); g.fill(); }
-    g.lineWidth = R * .085; g.lineCap = 'round'; g.beginPath(); g.arc(c, c + .02 * R, R * .62, .13 * Math.PI, .87 * Math.PI); g.stroke();
-    for (const k of [-1, 1]) { const a = k > 0 ? .13 * Math.PI : .87 * Math.PI, x = c + Math.cos(a) * R * .62, z = c + .02 * R + Math.sin(a) * R * .62; g.beginPath(); g.moveTo(x + k * R * .09, z + R * .055); g.lineTo(x - k * R * .09, z - R * .055); g.stroke(); } };
-  g.fillStyle = '#29282d'; g.beginPath(); g.arc(c, c, R, 0, TAU); g.fill(); face('#5d5b63');
-  g.save(); g.beginPath(); g.moveTo(0, s); for (let x = 0; x <= s; x += 2) g.lineTo(x, y + (f < 1 ? Math.sin(x / s * 9 + t * 3) * s * (.006 + now * .022) : -s)); g.lineTo(s, s); g.closePath(); g.clip();
-  g.fillStyle = Y; g.beginPath(); g.arc(c, c, R, 0, TAU); g.fill(); face('#17171a'); g.restore();
-  g.strokeStyle = Y; g.lineWidth = s * .014; g.beginPath(); g.arc(c, c, R, 0, TAU); g.stroke();
+  const c = s / 2, R = s * .45, p = 2 * R / SIDE, x0 = c - R, d = g.getTransform().a, n = Math.round(s * d); f = Math.min(1, f / .96); /* whole for a moment before the result comes */
+  under ||= document.createElement('canvas'); if (under.width !== n) under.width = under.height = n;
+  const o = under.getContext('2d'); o.setTransform(d, 0, 0, d, 0, 0); o.clearRect(0, 0, s, s); angry(o, c, R);
+  g.fillStyle = '#29282d'; g.beginPath(); g.arc(c, c, R, 0, TAU); g.fill();
+  if (f > 0) { o.globalCompositeOperation = 'destination-in'; o.beginPath(); o.rect(-2, -2, 1, 1); if (f >= 1) o.rect(0, 0, s, s); else for (const q of SQUARES) { if (q.at > f) break; o.rect(x0 + q.x * p - .3, x0 + q.y * p - .3, p + .6, p + .6); } o.fill(); o.globalCompositeOperation = 'source-over'; g.drawImage(under, 0, 0, s, s); }
+  if (t && f < 1) { // still in the air
+    g.save(); g.beginPath(); g.arc(c, c, R, 0, TAU); g.clip(); g.fillStyle = O;
+    for (const q of SQUARES) { const z = (f - q.at + FALL) / FALL; if (z >= 1) continue; if (z <= 0) break; const x = x0 + q.x * p, y = -p + (x0 + q.y * p + p) * z * z, tail = p * 2.2 * z; g.globalAlpha = .95; g.fillRect(x + p * .1, y + p * .1, p * .8, p * .8); g.globalAlpha = .28; g.fillRect(x + p * .3, y - tail, p * .4, tail); }
+    g.restore();
+  }
+  g.strokeStyle = f < 1 ? DIM : O; g.lineWidth = s * .013; g.beginPath(); g.arc(c, c, R, 0, TAU); g.stroke();
 }
 
 /* Mountains of sound: every few seconds of the track become one ridge, one in front of the other. */
@@ -44,15 +61,15 @@ export const drawing = k => DRAWINGS.some(d => d[0] === k) ? k : 'hills';
 
 /* Keeps one drawing moving in el. heard() takes the loudness and how far the listening is; the drawing can be swapped at any moment. */
 export function stage(el, kind) {
-  const c = document.createElement('canvas'), g = c.getContext('2d'), t0 = performance.now(), calm = matchMedia('(prefers-reduced-motion:reduce)').matches; let L = new Float32Array(SLOTS), f = 0, loud = .001, s = 0; el.replaceChildren(c);
+  const c = document.createElement('canvas'), g = c.getContext('2d'), t0 = performance.now(), calm = matchMedia('(prefers-reduced-motion:reduce)').matches; let L = new Float32Array(SLOTS), f = 0, seen = 0, loud = .001, s = 0; el.replaceChildren(c);
   const paint = () => {
     if (!c.isConnected) return; requestAnimationFrame(paint);
     const d = Math.min(3, devicePixelRatio || 1), n = Math.floor(Math.min(el.clientWidth, el.clientHeight)); if (n < 1) return; if (n !== s) { s = n; c.width = c.height = Math.round(n * d); c.style.width = c.style.height = n + 'px'; }
-    g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, s, s); DRAWINGS.find(x => x[0] === kind)[2](g, s, f, L, calm ? 0 : (performance.now() - t0) / 1000);
+    g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, s, s); seen += (f - seen) * .1; /* the sound comes in steps, the rain must not */ DRAWINGS.find(x => x[0] === kind)[2](g, s, kind === 'smile' ? seen : f, L, calm ? 0 : (performance.now() - t0) / 1000);
   };
   paint();
   return {
     heard(p, part) { f = Math.min(1, part); loud = Math.max(loud * .995, p); const k = Math.min(SLOTS - 1, f * SLOTS | 0); L[k] = Math.max(L[k], Math.min(1, (p / loud) ** 1.5)); },
-    again() { L = new Float32Array(SLOTS); f = 0; }, show(k) { kind = k; }
+    again() { L = new Float32Array(SLOTS); f = seen = 0; }, show(k) { kind = k; }
   };
 }
