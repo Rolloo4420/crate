@@ -112,6 +112,7 @@ later(SILENT, () => { if (!this.ready) this.say('error', slow()); }), later(LATE
     }
     const i = d.info; if (i && typeof i === 'object') { // any sign of life counts, also from an advert
       if (i.currentTime > 0 && this.seen === this.id) this.pos = i.currentTime;
+      if (i.duration > 0 && this.seen === this.id) this.long = { id: this.id, s: i.duration };
       const s = ['currentTime', 'mediaReferenceTime', 'videoLoadedFraction', 'duration'].map(k => k in i ? k + i[k] : '').join(); if (s !== ',,,' && s !== this.sign) { this.sign = s; this.moved = Date.now(); }
     }
     const v = d.info?.videoData?.video_id; if (v && v !== this.seen) { this.seen = v; if (v === this.id && !this.playing && !this.bad) this.look(); }

@@ -5,6 +5,7 @@ import { cover, small, dots, fill, grid } from '../covers.js';
 import { go, back, render, fail } from '../app.js';
 import { dragSort } from '../dragsort.js';
 import { underVideo } from './mix.js';
+import { lineLength, total, findLengths } from '../length.js';
 import { fresh, tidy, moodChips, toggleMood, filterSheet, isOn } from './shelf.js';
 
 const recsOf = c => crateRecords(c).map(x => x.r), when = c => c.date ? dayName(c.date) : 'No date yet';
@@ -145,17 +146,21 @@ function chart(O, mini) {
 
 export function order({ id }) {
   const c = S.crates.get(id); if (!c) return null;
-  let O = inOrder(c).map(o => ({ ...o }));
-  const item = (o, k) => { const { r, t, bpm, key, ask: wait } = info(o), n = t?.title || r.title || 'Untitled'; return `<div class="oi" data-k="${k}"><span class="no num">${k + 1}</span><button type="button" class="row grow" data-a="it" data-v="${k}">${small(r, 48)}<span class="col grow"><span class="b cut">${esc(n)}</span><span class="mut cut s">${t ? esc([t.pos, r.title].filter(Boolean).join(', ')) : wait ? 'No track yet' : esc(r.artist)}</span></span>${wait ? '<span class="which">Which track?</span>' : `<span class="num two-up">${bpm ? `<span>${bpm}</span>` : ''}${key ? `<span class="mut">${esc(keyTag(key))}</span>` : ''}</span>`}</button><button type="button" class="ib plain grip mut" aria-label="Move ${esc(n)}. Use the arrow keys." data-g="${k}">${ic('drag')}</button></div>`; };
+  let O = inOrder(c).map(o => ({ ...o })), gone = false;
+  const lengthLine = o => { const { r, t, ask: wait } = info(o); return wait ? { s: 0, gap: true } : lineLength(r, t, true); };
+  const sumUp = () => { const x = total(O.map(lengthLine)), n = O.filter(o => info(o).t).length, m = O.length - n; return `<span class="fam">${x.text}</span><span class="mut sm">${x.gaps ? `${x.gaps} without a length` : [n && plural(n, 'track'), m && plural(m, 'record')].filter(Boolean).join(', ')}</span>`; };
+  const item = (o, k) => { const { r, t, bpm, key, ask: wait } = info(o), none = !wait && lengthLine(o).gap, n = t?.title || r.title || 'Untitled'; return `<div class="oi" data-k="${k}"><span class="no num">${k + 1}</span><button type="button" class="row grow" data-a="it" data-v="${k}">${small(r, 48)}<span class="col grow"><span class="b cut">${esc(n)}</span><span class="mut cut s">${none ? '<span class="warn nolen">No length</span>' : ''}${t ? esc([t.pos, r.title].filter(Boolean).join(', ')) : wait ? 'No track yet' : esc(r.artist)}</span></span>${wait ? '<span class="which">Which track?</span>' : `<span class="num two-up">${bpm ? `<span>${bpm}</span>` : ''}${key ? `<span class="mut">${esc(keyTag(key))}</span>` : ''}</span>`}</button><button type="button" class="ib plain grip mut" aria-label="Move ${esc(n)}. Use the arrow keys." data-g="${k}">${ic('drag')}</button></div>`; };
   /* a marked track that is not in the order yet waits below, also when another track of its record is already in */
   const loose = () => crateRecords(c).flatMap(({ i, r }) => { const mine = O.filter(o => o.rid === r.id), mk = r.tracks.filter(t => i.marks.includes(t.id)); return mk.length ? mine.some(o => o.whole) ? [] : mk.filter(t => !mine.some(o => o.tid === t.id)).map(t => ({ r, t })) : mine.length ? [] : [{ r }]; });
   const body = () => { const l = loose(); return `<div id="ch">${chart(O)}</div><div class="ord">${O.map(item).join('')}</div>${l.length ? `<h2 style="margin-top:10px">Still loose in the crate</h2><div class="loose">${l.map(({ r, t }) => `<button type="button" class="row sep" data-a="in" data-v="${esc(r.id)}" data-t="${esc(t?.id || '')}">${small(r, 44)}<span class="col grow"><span class="b cut">${esc(t?.title || r.title || 'Untitled')}</span><span class="mut cut s">${t ? esc([t.pos, r.title].filter(Boolean).join(', ')) : esc(r.artist)}</span></span><span class="mut">${ic('plus', 20)}</span></button>`).join('')}</div>` : ''}`; };
-  const paint = () => { const b = $('#bd'); b.innerHTML = body(); fill(b); }, move = (a, b) => { if (b < 0 || b >= O.length || a === b) return; O.splice(b, 0, O.splice(a, 1)[0]); save(); paint(); };
+  const paint = () => { const b = $('#bd'); b.innerHTML = body(); fill(b); $('#sum').innerHTML = O.length ? sumUp() : ''; }, move = (a, b) => { if (b < 0 || b >= O.length || a === b) return; O.splice(b, 0, O.splice(a, 1)[0]); save(); paint(); };
   /* every change is kept at once, so closing Crate halfway loses nothing */
   const save = () => { const now = S.crates.get(id); if (!now) return; now.order = O.map(o => ({ ...o })); return saveThing('crates', now); };
   return {
-    html: `<main class="page foot1" style="gap:12px">${head('Running order', true)}<div id="bd" class="col" style="gap:9px">${body()}</div></main><div class="foot">${btn('Save order', 'save')}</div>`,
+    html: `<main class="page foot1" style="gap:12px">${head('Running order', true)}<div id="bd" class="col" style="gap:9px">${body()}</div></main><div class="foot"><div class="row"><span class="col grow sum" id="sum" role="status">${O.length ? sumUp() : ''}</span>${btn('Save order', 'save')}</div></div>`,
+    leave: () => { gone = true; },
     after: el => {
+      findLengths(O.map(o => o.rid), () => !gone, () => { if (!$('.oi.drag')) paint(); }).catch(() => { });
       fill(el); const bd = $('#bd', el);
       bd.onkeydown = e => { const g = e.target.closest('[data-g]'); if (!g || !/^Arrow(Up|Down)$/.test(e.key)) return; e.preventDefault(); const k = +g.dataset.g, to = k + (e.key === 'ArrowUp' ? -1 : 1); move(k, to); $(`[data-g="${Math.max(0, Math.min(O.length - 1, to))}"]`)?.focus(); };
       bd.onpointerdown = e => {

@@ -71,7 +71,7 @@ let dripping = false; const got = new Map();
 function filled(id, d) {
   const r = S.records.get(id); if (!r?.bare) return null;
   const x = structuredClone(r); delete x.bare;
-  if (d) { if (!x.tracks.length) x.tracks = d.tracks.map(t => ({ ...newTrack(t.pos), id: uid(), title: t.title })); if (!x.videos?.length) x.videos = d.videos; for (const k of ['label', 'cat', 'year', 'genre', 'format']) x[k] ||= d[k]; }
+  if (d) { if (!x.tracks.length) x.tracks = d.tracks.map(t => ({ ...newTrack(t.pos), id: uid(), title: t.title, ...(t.len ? { len: t.len } : {}) })); if (!x.videos?.length) x.videos = d.videos; for (const k of ['label', 'cat', 'year', 'genre', 'format']) x[k] ||= d[k]; }
   return x;
 }
 const flush = () => inTurn(async () => { const rs = [...got].map(([id, d]) => filled(id, d)).filter(Boolean); got.clear(); if (rs.length) { await putRecords(rs); tell(); } });

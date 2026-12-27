@@ -39,7 +39,7 @@ export async function addSamples() {
   for (const [i, x] of X.entries()) {
     const url = new Blob([`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 100 100">${x.svg}</svg>`], { type: 'image/svg+xml' }), img = await loadImage(url);
     const r = { ...blank(), id: 'demo-' + i, demo: true, title: x.t, artist: x.a, label: x.label, genre: x.genre, year: String(x.year), cat: 'NV ' + String(i + 7).padStart(3, '0'), moods: x.m.filter(m => S.moods.has(m)), added: Date.now() - i * 1000 };
-    r.tracks = x.tr.map(([n, b], k) => ({ ...newTrack('AB'[Math.floor(k / Math.ceil(x.tr.length / 2))] + (k % Math.ceil(x.tr.length / 2) + 1)), id: `demo-${i}-${k}`, title: n, bpm: b, moods: r.moods.slice(k % 2, k % 2 + 1) }));
+    r.tracks = x.tr.map(([n, b], k) => ({ ...newTrack('AB'[Math.floor(k / Math.ceil(x.tr.length / 2))] + (k % Math.ceil(x.tr.length / 2) + 1)), id: `demo-${i}-${k}`, title: n, bpm: b, len: 300 + (i * 37 + k * 53) % 150, moods: r.moods.slice(k % 2, k % 2 + 1) }));
     await saveRecord(r, await makePhoto(img, { x: 0, y: 0, s: img.naturalWidth })); ids.push(r.id);
   }
   const d = new Date(), iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

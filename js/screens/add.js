@@ -187,7 +187,7 @@ export function rescan({ id }) {
 /* Found tracks take the place of what was typed, but keep each track's own BPM, key, stickers and link. */
 function mergeTracks(old, found) {
   const left = [...old], take = f => { const i = left.findIndex(f); return i < 0 ? null : left.splice(i, 1)[0]; }, got = found.map(t => [t, take(o => o.title.trim() && norm(o.title).trim() === norm(t.title).trim())]);
-  const out = got.map(([t, o]) => { o = o || take(x => x.pos && x.pos.toUpperCase() === t.pos.toUpperCase()); return { ...(o || newTrack(t.pos)), pos: t.pos, title: t.title }; });
+  const out = got.map(([t, o]) => { o = o || take(x => x.pos && x.pos.toUpperCase() === t.pos.toUpperCase()); return { ...(o || newTrack(t.pos)), pos: t.pos, title: t.title, ...(t.len ? { len: t.len } : {}) }; });
   return [...out, ...left.filter(o => o.title.trim() || o.bpm || o.key || o.link || o.note || o.moods.length)];
 }
 let findFor = null;
@@ -255,7 +255,7 @@ function findScreen(isNew) {
   const yes = async () => {
     const r = D.rec, d = info; const got = { title: d.title, artist: d.artist, label: d.label, cat: d.cat, year: d.year, genre: d.genre, format: d.format };
     for (const k in got) if (got[k] || ((isNew || todo) && !d.pasted)) r[k] = got[k]; if (isNew || todo || d.videos?.length) r.videos = d.videos || []; if (d.url || isNew || todo) r.ref = d.url ? { src: d.src, id: String(d.id || ''), url: d.url } : null;
-    if (d.tracks.length) r.tracks = isNew ? d.tracks.map(t => ({ ...newTrack(t.pos), title: t.title })) : mergeTracks(r.tracks, d.tracks);
+    if (d.tracks.length) r.tracks = isNew ? d.tracks.map(t => ({ ...newTrack(t.pos), title: t.title, ...(t.len ? { len: t.len } : {}) })) : mergeTracks(r.tracks, d.tracks);
     if (todo && r.title.trim()) { delete r.todo; const id = r.id; await saveRecord(r, D.pic); await drop(); const n = list('records').filter(x => x.todo).length; back('/record/' + id); return toast(n ? `Filled in. ${plural(n, 'record')} left.` : 'Filled in. That was the last one.'); }
     if (!isNew) { await go('/edit/' + r.id, true); return toast('Filled in. Check it, then save.'); }
     if (!r.title.trim()) { await keep('/add/details'); return go('/add/details'); }

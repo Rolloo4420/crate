@@ -117,10 +117,12 @@ export async function collectionPage(user, page, per = 100) {
   const d = await json(`${DG}/users/${encodeURIComponent(user)}/collection/folders/0/releases?${qs({ page, per_page: per, sort: 'added', sort_order: 'asc', token: S.set.discogs })}`, 'Discogs');
   return { ...d, releases: d.releases.map(x => ({ instance: x.instance_id, added: Date.parse(x.date_added) || 0, basic: { ...basics({ id: x.id, ...x.basic_information }), formats: x.basic_information.formats, url: `https://www.discogs.com/release/${x.id}` } })) };
 }
+/* "6:12" or "1:02:03". Many vinyl releases have none. */
+const lasts = x => { const s = /^\d{1,3}(:\d{2}){1,2}$/.test(x || '') ? x.split(':').reduce((a, n) => a * 60 + +n, 0) : 0; return s ? { len: s } : {}; };
 async function discogsDetails(id) {
   const d = await json(`${DG}/releases/${encodeURIComponent(id)}?${qs({ token: S.set.discogs })}`, 'Discogs');
   const base = basics(d), artist = base.artist, tracks = [];
-  const add = t => { if (t.type_ === 'heading') return; if (t.sub_tracks?.length && !t.position) return t.sub_tracks.forEach(add); const by = names(t.artists); tracks.push({ pos: t.position || '', title: (by && by !== artist ? by + ' - ' : '') + (t.title || '') }); };
+  const add = t => { if (t.type_ === 'heading') return; if (t.sub_tracks?.length && !t.position) return t.sub_tracks.forEach(add); const by = names(t.artists); tracks.push({ pos: t.position || '', title: (by && by !== artist ? by + ' - ' : '') + (t.title || ''), ...lasts(t.duration) }); };
   (d.tracklist || []).forEach(add);
   return {
     src: 'discogs', ...base, id, url: d.uri || `https://www.discogs.com/release/${id}`, tracks,
@@ -152,7 +154,7 @@ async function mbDetails(id) {
   return {
     src: 'mb', id, url: `https://musicbrainz.org/release/${id}`, title: d.title || '', artist, label: d['label-info']?.[0]?.label?.name || '', cat: d['label-info']?.[0]?.['catalog-number'] || '', year: (d.date || '').slice(0, 4),
     genre: g ? g.name[0].toUpperCase() + g.name.slice(1) : '', format: d.media?.[0]?.format || '', videos: [], image: '',
-    tracks: (d.media || []).flatMap((m, i) => (m.tracks || []).map(t => { const by = credit(t['artist-credit']); return { pos: multi && /^\d+$/.test(t.number) ? `${i + 1}-${t.number}` : t.number || '', title: (by && by !== artist ? by + ' - ' : '') + t.title }; }))
+    tracks: (d.media || []).flatMap((m, i) => (m.tracks || []).map(t => { const by = credit(t['artist-credit']); return { pos: multi && /^\d+$/.test(t.number) ? `${i + 1}-${t.number}` : t.number || '', title: (by && by !== artist ? by + ' - ' : '') + t.title, ...(t.length > 0 ? { len: Math.round(t.length / 1000) } : {}) }; }))
   };
 }
 
