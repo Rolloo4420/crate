@@ -1,6 +1,6 @@
 /* Covers, stickers on covers, and the shelf grid that only draws what is on screen. */
 import { esc, ic, dot, view } from './ui.js';
-import { S, M, thumbURL, thumbNow, bpmOf } from './store.js';
+import { S, M, mainMoods, thumbURL, thumbNow, bpmOf } from './store.js';
 
 /* A record without a photo shows itself: one colour for each label, with its catalogue number. */
 const PAPER = ['#3f5a73', '#6b4a63', '#4c6350', '#75603a', '#50507e', '#7a4545', '#3d6668', '#5d5a54'];
@@ -12,7 +12,8 @@ function drawn(r) {
 export const cover = (x, style = '', cls = '') => { const id = typeof x === 'string' ? x : x?.photo ? x.id : ''; return `<div class="cov ${cls}" style="${style}">${!id && x?.title ? drawn(x) : `<span class="ph">${ic('disc', 26)}</span>`}${id ? `<img alt="" data-t="${esc(id)}" ${thumbNow(id) ? `class="in-view" src="${thumbNow(id)}"` : ''}>` : ''}</div>`; };
 export const small = (r, s = 52) => cover(r, `width:${s}px;border-radius:5px`);
 /* One corner for every record, picked on the Moods page: bottom left, or 'tl' or 'br'. The top right belongs to the BPM. fixed: a tick needs the other corners. */
-export const stickers = (ids, s = 20, max = 4, fixed = false) => { const m = M(ids); return m.length ? `<div class="stk ${fixed ? '' : S.set.corner || ''}">${m.slice(0, max).map(x => dot(x, s)).join('')}</div>` : ''; };
+const pile = (m, s, at) => m.length ? `<div class="stk ${at}">${m.map(x => dot(x, s)).join('')}</div>` : '';
+export const stickers = (ids, s = 20, max = 4, fixed = false) => pile(M(ids).slice(0, max), s, fixed ? '' : S.set.corner || '');
 export const dots = (ids, s = 14, max = 4) => { const m = M(ids); return m.length ? `<span class="dots">${m.slice(0, max).map(x => dot(x, s)).join('')}</span>` : ''; };
 /* Stickers in a list of tracks overlap, so their colours are put as far apart as they go: no two greens side by side. */
 const labs = new Map();
@@ -36,16 +37,16 @@ export function fill(el) {
 export function grid(box, recs, { tap, picked, match, small } = {}) {
   const gap = 8, live = new Map(); let wide, cols, w, rh, st;
   const size = () => {
-    wide = box.clientWidth; cols = wide >= 700 ? 6 : 4; w = Math.floor((wide - gap * (cols - 1)) / cols); rh = w + 5 + 16 + 14 + 13; st = Math.round(w * .24 * (small ? .8 : 1)); // small: the shelf's stickers, tightly stacked
+    wide = box.clientWidth; cols = wide >= 700 ? 6 : 4; w = Math.floor((wide - gap * (cols - 1)) / cols); rh = w + 5 + 16 + 14 + 13; st = Math.round(w * .24 * (small ? .8 : 1)); // small: the shelf, with little stickers tightly stacked, picked from the tracks, and no BPM
     if (small) box.style.setProperty('--lap', Math.round(st * -.56) + 'px');
     box.style.height = Math.ceil(recs.length / cols) * rh + 'px';
   };
   size();
   const cell = (r, i) => {
-    const b = document.createElement('button'), bpm = bpmOf(r), on = picked?.(r.id); b.type = 'button'; b.className = 'cell'; b.dataset.r = r.id;
+    const b = document.createElement('button'), bpm = small ? 0 : bpmOf(r), on = picked?.(r.id); b.type = 'button'; b.className = 'cell'; b.dataset.r = r.id;
     b.style.cssText = `width:${w}px;transform:translate(${(i % cols) * (w + gap)}px,${Math.floor(i / cols) * rh}px)`;
     if (picked) b.setAttribute('aria-pressed', !!on);
-    b.innerHTML = `<div class="cw">${cover(r)}${stickers(r.moods, st, 3, !!(picked || match))}${bpm ? `<span class="tag num">${Math.round(bpm)}</span>` : ''}${on ? `<span class="tick">${ic('check', 18)}</span>` : match?.(r.id) ? `<span class="mixes" role="img" aria-label="Mixes well with a record in the crate">${ic('pair', 16)}</span>` : ''}</div><div class="t cut ${r.todo ? 'todo' : ''}">${esc(r.title || (r.todo ? 'Needs info' : 'Untitled'))}</div><div class="a cut">${esc(r.artist) || '&nbsp;'}</div>`;
+    b.innerHTML = `<div class="cw">${cover(r)}${small ? pile(mainMoods(r, 2), st, S.set.corner || '') : stickers(r.moods, st, 3, !!(picked || match))}${bpm ? `<span class="tag num">${Math.round(bpm)}</span>` : ''}${on ? `<span class="tick">${ic('check', 18)}</span>` : match?.(r.id) ? `<span class="mixes" role="img" aria-label="Mixes well with a record in the crate">${ic('pair', 16)}</span>` : ''}</div><div class="t cut ${r.todo ? 'todo' : ''}">${esc(r.title || (r.todo ? 'Needs info' : 'Untitled'))}</div><div class="a cut">${esc(r.artist) || '&nbsp;'}</div>`;
     return b;
   };
   const paint = () => {
