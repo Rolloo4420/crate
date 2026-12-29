@@ -20,7 +20,7 @@ import * as safe from './screens/safe.js';
 
 const R = [
   ['/', shelf.main], ['/search', shelf.searchScreen], ['/welcome', safe.welcome],
-  ['/add', add.camera], ['/add/crop', add.crop], ['/add/read', add.readCode], ['/needs', add.needs], ['/add/find', add.find], ['/add/details', add.details], ['/add/stickers', add.stickers],
+  ['/add', add.camera], ['/add/crop', add.crop], ['/add/photos', add.photos], ['/add/read', add.readCode], ['/needs', add.needs], ['/add/find', add.find], ['/add/details', add.details], ['/add/stickers', add.stickers],
   ['/edit/:id', add.edit], ['/stickers/:id', add.recordStickers], ['/stickers/:id/:tid', add.recordStickers],
   ['/moods', moods.main], ['/mood/:id', moods.edit], ['/mood/:id/records', moods.records],
   ['/record/:id', record.main], ['/play/:id/:tid', record.play], ['/rescan/:id', add.rescan], ['/analyse/:id', analyse.main], ['/listen/:id/:tid', analyse.listen], ['/link/:id/:tid', record.link],

@@ -29,20 +29,21 @@ const myCover = (w, s) => { if (D.pic && !picURL) setPic(D.pic.photo); return `<
 
 const TIP = { sleeve: 'Line up the sleeve inside the corners', label: 'Take a photo of the round label in the middle of the record. Crate reads the words on it and shows records that match.', code: 'Point at the barcode on the back' };
 /* mode stays as it was left, because records are often added one after another. label is what was read from the last label photo. */
-let mode = 'sleeve', label = null, asked = 0, retake = false; // asked: how many photos were just added, so ask what is next. retake: the photo of the record being filled in is taken again
+let mode = 'sleeve', label = null, asked = 0, retake = false, swap = null, via = null, at = null, paint = null; // swap: the waiting photo that is taken again. via: where the page with all photos was opened from. at: the photo to show there. paint: draws the page again after an Undo.
+// asked: how many photos were just added, so ask what is next. retake: the photo of the record being filled in is taken again
 export function camera() {
-  const forEdit = pending?.edit; if (forEdit) mode = 'sleeve'; if (forEdit || retake) asked = 0; let stream, dead = false, asking = false, watch, scan = !forEdit && mode === 'code', lit = false;
+  const forEdit = pending?.edit, one = () => forEdit || retake || swap; if (forEdit || swap) mode = 'sleeve'; if (one()) asked = 0; let stream, dead = false, asking = false, watch, scan = !forEdit && mode === 'code', lit = false;
   const off = () => { stream?.getTracks().forEach(t => t.stop()); stream = null; }, stop = () => { dead = true; scan = false; off(); document.removeEventListener('visibilitychange', watch); };
-  const html = `<main class="cam"><div class="row" style="padding:8px 18px 14px">${ib('x', 'Close', 'data-back')}<h1 class="grow" style="font-size:21px">${forEdit || retake ? 'New photo' : 'Add a record'}</h1><span id="fl" hidden>${ib('flash', 'Light', 'data-a="flash"')}</span></div>
+  const html = `<main class="cam"><div class="row" style="padding:8px 18px 14px"><span id="cx">${closer()}</span><h1 class="grow" style="font-size:21px">${one() ? 'New photo' : 'Add a record'}</h1><span id="fl" hidden>${ib('flash', 'Light', 'data-a="flash"')}</span></div>
   <div class="view"><video playsinline muted autoplay></video><div class="guide ${mode}"><i></i><i></i><i></i><i></i></div><div id="no" class="empty" hidden style="position:absolute;inset:0;justify-content:center;background:#17151a"></div></div>
   <div id="bx" style="padding:18px 18px var(--bot);display:flex;flex-direction:column;gap:16px;align-items:center">${controls(forEdit)}</div>
   <input type="file" accept="image/*" id="file" hidden></main>`;
   /* A photo of a sleeve joins the others, and Crate asks what is next. A label photo, or a new photo for one record, goes straight on. */
-  const joins = () => !forEdit && !retake && mode !== 'label' && !N?.rec.title;
-  const redraw = () => { $('#bx').innerHTML = controls(forEdit); const b = $('.shut'); if (b) { b.disabled = !(stream && $('.view video').videoWidth); if (scan) b.style.visibility = 'hidden'; } };
+  const joins = () => !one() && mode !== 'label' && !N?.rec.title;
+  const redraw = () => { $('#cx').innerHTML = closer(); $('#bx').innerHTML = controls(forEdit); const b = $('.shut'); if (b) { b.disabled = !(stream && $('.view video').videoWidth); if (scan) b.style.visibility = 'hidden'; } };
   /* the guide square, in the video's own pixels */
   const boxOf = (v, g) => { const a = v.getBoundingClientRect(), b = g.getBoundingClientRect(), k = Math.max(a.width / v.videoWidth, a.height / v.videoHeight), ox = (a.width - v.videoWidth * k) / 2, oy = (a.height - v.videoHeight * k) / 2; return { x: (b.left - a.left - ox) / k, y: (b.top - a.top - oy) / k, w: b.width / k, h: b.height / k }; };
-  const got = async (src, box) => { const raw = await sharp(src); if (joins()) return onPile(await makePhoto(src, box), raw); const read = mode === 'label' && !forEdit ? await square(src, box) : null, pic = await makePhoto(src, box); await took(pic, read, raw); };
+  const got = async (src, box) => { const raw = await sharp(src); if (swap) { await swapIn(await makePhoto(src, box), raw); return history.back(); } if (joins()) return onPile(await makePhoto(src, box), raw); const read = mode === 'label' && !forEdit ? await square(src, box) : null, pic = await makePhoto(src, box); await took(pic, read, raw); };
   const onPile = async (pic, raw) => { await join(pic, raw); asked = 1; if (dead) return; navigator.vibrate?.(30); redraw(); };
   const loop = async () => {
     const c = document.createElement('canvas');
@@ -69,9 +70,11 @@ export function camera() {
       n.innerHTML = `<h2>${no ? 'The camera is off for Crate' : e.name === 'NotReadableError' ? 'Another app is using the camera' : 'No camera here'}</h2><p class="mut">${no ? 'Tap the button and choose Allow. If nothing happens, allow the camera for Crate in your phone settings.' : 'You can still add a picture you already have.'}</p><div class="col" style="gap:10px;width:260px">${btn('Turn on the camera', 'on', 's')}${btn('Choose from photos', 'pick', 'ghost s')}</div>`;
     } finally { asking = false; }
   };
+  const next = () => { asked = 0; redraw(); if (mode === 'code' && stream) { scan = true; redraw(); loop(); } };
   return {
-    html, leave: () => { stop(); if (here() !== '/add/crop') { pending = null; retake = false; asked = 0; } }, back: () => { const e = pending?.edit; pending = null; back(e ? '/edit/' + e : '/'); },
+    html, leave: () => { stop(); paint = null; if (here() !== '/add/crop') { pending = null; retake = false; swap = null; asked = 0; } }, back: () => { if (asked && pile.count() && !one()) return next(); const e = pending?.edit; pending = null; back(e ? '/edit/' + e : swap ? '/add/photos' : '/'); },
     after: async el => {
+      paint = () => { if (!one()) asked = 1; redraw(); };
       const pickFile = async i => {
         const fs = [...i.files], f = fs[0]; i.value = ''; if (!f) return;
         if (fs.length > 1 && joins()) { let bad = 0; for (const x of fs) try { const m = await loadImage(x), w = m.naturalWidth, h = m.naturalHeight, s = Math.min(w, h); await onPile(await makePhoto(m, { x: (w - s) / 2, y: (h - s) / 2, s }), await sharp(m)); } catch (e) { bad++; } asked = fs.length - bad; if (!dead) redraw(); if (bad) toast(`${plural(bad, 'picture')} could not be opened`); return; }
@@ -85,9 +88,9 @@ export function camera() {
     },
     acts: {
       pick: () => { const f = $('#file'); f.multiple = joins(); f.click(); },
-      next: () => { asked = 0; redraw(); if (mode === 'code' && stream) { scan = true; redraw(); loop(); } }, waiting: () => { asked = 1; redraw(); },
-      again: async () => { await pile.remove(pile.last().id); asked = 0; redraw(); },
-      fill: async b => { b.disabled = true; const { id } = pile.last(), x = await pile.open(id); N = { ...x, isNew: true }; use(N); findQ = ''; label = null; await keep('/add/find'); await pile.forget(id); await go('/add/find'); },
+      next, waiting: () => { via = 'camera'; at = null; return go('/add/photos'); },
+      again: async () => { const undo = await pile.remove(pile.last().id); asked = 0; redraw(); gone(undo); },
+      fill: b => fillIn(b, pile.last().id),
       done: b => savePile(b), on: () => { asking = false; return start(); },
       shoot: async b => { const v = $('video'); if (!v.videoWidth) return; b.disabled = true; try { const x = boxOf(v, $('.guide')); scan = false; await got(v, { x: x.x, y: x.y + (x.h - x.w) / 2, s: x.w }); } catch (e) { fail(e); } finally { b.disabled = false; } },
       flash: async () => { lit = !lit; await stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: lit }] }); },
@@ -96,16 +99,60 @@ export function camera() {
     }
   };
 }
-export const askNext = () => { retake = false; asked = 1; };
+const closer = () => asked && pile.count() ? ib('back', 'Back to the camera', 'data-back') : ib('x', 'Close', 'data-back');
+const swapIn = async (pic, raw) => { const id = swap; swap = null; at = id; await pile.replace(id, pic, raw); };
+/* Says that a photo is deleted, and brings it back when that was a mistake. */
+const gone = (undo, id) => toast('Photo deleted', 'Undo', async () => { await undo(); if (id) at = id; if (paint) await paint(); else if (here() === '/') render(); });
+/* Goes on with one of the waiting photos. A record that was being filled in and has a photo waits in its place. */
+async function fillIn(b, id) {
+  b.disabled = true; if (N?.pic && N.rec.title) await pile.add(N.pic, null, N.rec);
+  const x = await pile.open(id); N = { ...x, isNew: true }; use(N); findQ = ''; label = null; await keep('/add/find'); await pile.forget(id); await go('/add/find');
+}
+export const fromShelf = () => { via = 'shelf'; at = null; };
+/* The photos that wait, one at a time: swipe to the others, delete one, take it again or fill it in. */
+export async function photos() {
+  await putBack(); if (!pile.count()) return null; let i = 0, big = new Map(), dead = false;
+  const w2 = 'style="font-size:15px"', P = pile.all, reel = () => $('.reel'), step = () => { const r = reel(), a = r.children; return a.length > 1 ? a[1].offsetLeft - a[0].offsetLeft : 1; };
+  /* The one on screen and its neighbours are shown sharp, the rest small, so that a big pile stays light. */
+  const sharpen = async () => {
+    const near = P().slice(Math.max(0, i - 1), i + 2).map(x => x.id);
+    for (const [id, u] of big) if (!near.includes(id)) { const m = $(`[data-p="${id}"]`), x = P().find(y => y.id === id); if (m && x) m.src = x.url; if (u) URL.revokeObjectURL(u); big.delete(id); }
+    for (const id of near) if (!big.has(id)) { big.set(id, ''); const x = await pile.open(id).catch(() => null), m = $(`[data-p="${id}"]`); if (!x || !m || dead || !big.has(id)) continue; const u = URL.createObjectURL(x.pic.photo); big.set(id, u); m.src = u; }
+  };
+  const tell = () => { const n = P().length; $('h1').textContent = `Photo ${i + 1} of ${n}`; [...reel().children].forEach((x, k) => x.classList.toggle('on', k === i)); at = P()[i].id; sharpen(); };
+  const place = () => { const r = reel(); if (r) r.scrollLeft = i * step(); };
+  const fillReel = () => {
+    const n = P().length, k = P().findIndex(x => x.id === at); i = k < 0 ? n - 1 : k; for (const u of big.values()) if (u) URL.revokeObjectURL(u); big.clear();
+    reel().innerHTML = P().map((x, k) => `<img alt="Photo ${k + 1}" data-p="${x.id}" src="${x.url}" draggable="false">`).join(''); $('#sw').style.visibility = n > 1 ? '' : 'hidden'; $('[data-a=done] span').textContent = `Save ${plural(n, 'record')}`; place(); tell();
+  };
+  const camera = () => via === 'camera' ? back('/add') : go('/add', via === 'shelf');
+  return {
+    html: `<main class="cam"><div class="row" style="padding:8px 18px 14px">${ib('back', 'Back', 'data-back')}<h1 class="grow" style="font-size:21px" aria-live="polite">Photos</h1></div>
+  <div class="reelb"><div class="reel" tabindex="0" role="group" aria-label="Your photos"></div></div>
+  <div style="padding:14px 18px var(--bot);display:flex;flex-direction:column;gap:12px"><p id="sw" class="center mut sm">Swipe to see the others</p>
+  <div class="row" style="gap:10px">${btn('Delete', 'bin', 'ghost', 'trash', w2)}${btn('Take again', 'again', 'ghost', '', w2)}</div>${btn('Fill in now', 'fill', 'ghost', '', w2)}
+  <div class="row" style="gap:10px">${btn('Next photo', 'next', 'ghost', '', w2)}${btn('Save', 'done', '', '', w2)}</div></div></main>`,
+    leave: () => { dead = true; paint = null; removeEventListener('resize', place); for (const u of big.values()) if (u) URL.revokeObjectURL(u); },
+    after: el => {
+      paint = fillReel; fillReel(); addEventListener('resize', place); const r = reel();
+      r.onscroll = () => { const k = Math.max(0, Math.min(P().length - 1, Math.round(r.scrollLeft / step()))); if (k !== i && P().length) { i = k; tell(); } };
+      r.onclick = e => { const k = [...r.children].indexOf(e.target); if (k >= 0 && k !== i) r.scrollTo({ left: k * step(), behavior: 'smooth' }); };
+    },
+    acts: {
+      bin: async b => { b.disabled = true; try { const { id } = P()[i], undo = await pile.remove(id); if (P().length) { at = P()[Math.min(i, P().length - 1)].id; fillReel(); } else await camera(); gone(undo, id); } finally { b.disabled = false; } },
+      again: () => { swap = P()[i].id; return go('/add'); }, fill: b => fillIn(b, P()[i].id), next: camera, done: b => savePile(b)
+    }
+  };
+}
 /* What is under the camera: the shutter, or what to do with the photo that was just taken. */
 const controls = forEdit => {
   const n = pile.count(), wide = 'style="font-size:15px"';
   if (asked && n && !forEdit) return `<p id="tip" class="center" aria-live="polite">${asked > 1 ? `${asked} photos are added` : `Photo ${n} is taken`}</p>
-  <div class="row" style="gap:16px;width:100%"><img alt="The last photo" class="lastp" src="${pile.last().url}"><div class="col grow"><span class="b lg">What next?</span><span class="mut sm num">${plural(n, 'photo')} waiting</span></div>${asked > 1 ? '' : '<button type="button" class="link sm" data-a="again">Take again</button>'}</div>
+  <div class="row" style="gap:16px;width:100%"><button type="button" class="row grow" style="gap:16px" data-a="waiting" aria-label="See ${n === 1 ? 'the photo' : `all ${n} photos`}"><img alt="" class="lastp" src="${pile.last().url}"><span class="col grow"><span class="b lg">What next?</span><span class="mut sm num">${plural(n, 'photo')} waiting</span></span></button>${asked > 1 ? '' : '<button type="button" class="link sm" data-a="again">Take again</button>'}</div>
   <div class="row" style="gap:10px;width:100%">${asked > 1 ? '' : btn('Fill in now', 'fill', 'ghost', '', wide)}${btn('Next photo', 'next', '', '', wide)}</div>${btn(`Save ${plural(n, 'record')}`, 'done', 'ghost')}`;
-  return `<p id="tip" class="center" aria-live="polite">${TIP[mode]}</p>${forEdit || retake ? '' : `<p id="once" class="center mut sm" style="margin-top:-10px" hidden>The first time downloads about 17 MB</p><div class="seg" id="md" style="width:100%">${modes()}</div>`}
-  <div class="row" style="gap:36px"><button type="button" class="sq" style="margin:0 6px" aria-label="Choose from photos" data-a="pick">${ic('photo')}</button><button type="button" class="shut" aria-label="Take photo" data-a="shoot" disabled></button><span style="width:64px;flex:none">${n && !forEdit && !retake ? `<button type="button" class="held-n" data-a="waiting" aria-label="${plural(n, 'photo')} waiting. Save or continue"><b class="fam num">${n}</b><small>${n === 1 ? 'photo' : 'photos'}</small></button>` : ''}</span></div>
-  ${forEdit || retake ? '' : `<div class="row" style="gap:10px;width:100%">${btn('Search instead', 'find', 'ghost', '', wide)}${btn('Type it myself', 'type', 'ghost', '', wide)}</div>`}`;
+  return `<p id="tip" class="center" aria-live="polite">${TIP[mode]}</p>${forEdit || retake || swap ? '' : `<p id="once" class="center mut sm" style="margin-top:-10px" hidden>The first time downloads about 17 MB</p><div class="seg" id="md" style="width:100%">${modes()}</div>`}
+  <div class="row" style="gap:36px"><button type="button" class="sq" style="margin:0 6px" aria-label="Choose from photos" data-a="pick">${ic('photo')}</button><button type="button" class="shut" aria-label="Take photo" data-a="shoot" disabled></button><span style="width:64px;flex:none">${n && !forEdit && !retake && !swap ? `<button type="button" class="held-n" data-a="waiting" aria-label="${plural(n, 'photo')} waiting. See ${n === 1 ? 'it' : 'them'}"><img alt="" src="${pile.last().url}"><b class="num">${n}</b></button>` : ''}</span></div>
+  ${forEdit || retake || swap ? '' : `<div class="row" style="gap:10px;width:100%">${btn('Search instead', 'find', 'ghost', '', wide)}${btn('Type it myself', 'type', 'ghost', '', wide)}</div>`}`;
 };
 /* The photos wait in the pile, also when Crate is closed, until this button is pressed. */
 async function savePile(b) {
@@ -137,7 +184,7 @@ async function took(pic, read, raw) { retake = false;
 /* Drag and pinch a picked photo until the sleeve fills the square. */
 export function crop() {
   const img = pending?.img; if (!img) return null;
-  return zoomScreen(img, mode === 'label' ? 'Fit the label' : 'Fit the sleeve', 'Drag to move. Pinch or use the slider to zoom.', 'Use this photo', async box => { const read = mode === 'label' && !pending?.edit ? await square(img, box) : null; const pic = await makePhoto(img, box), raw = await sharp(img); if (!pending?.edit && !retake && mode !== 'label' && !N?.rec.title) { await join(pic, raw); pending = null; asked = 1; return back('/add'); } await took(pic, read, raw); });
+  return zoomScreen(img, mode === 'label' ? 'Fit the label' : 'Fit the sleeve', 'Drag to move. Pinch or use the slider to zoom.', 'Use this photo', async box => { const read = mode === 'label' && !pending?.edit ? await square(img, box) : null; const pic = await makePhoto(img, box), raw = await sharp(img); if (swap) { await swapIn(pic, raw); pending = null; return history.go(-2); } if (!pending?.edit && !retake && mode !== 'label' && !N?.rec.title) { await join(pic, raw); pending = null; asked = 1; return back('/add'); } await took(pic, read, raw); });
 }
 /* Zoom in on the label in the photo that was taken, as sharp as it was, and read only that part. */
 export async function readCode() {
